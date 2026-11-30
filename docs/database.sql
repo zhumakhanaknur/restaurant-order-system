@@ -1,13 +1,20 @@
--- 1. Қолданушылар кестесі
-CREATE TABLE IF NOT EXISTS users (
+-- 1. Ескі кестелерді толығымен тазарту (жою)
+DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS order_items;
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS dishes;
+DROP TABLE IF EXISTS users;
+
+-- 2. Қолданушылар кестесі
+CREATE TABLE users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     phone TEXT UNIQUE NOT NULL,
     role TEXT NOT NULL
 );
 
--- 2. Тағамдар кестесі (Меню)
-CREATE TABLE IF NOT EXISTS dishes (
+-- 3. Тағамдар кестесі (Меню)
+CREATE TABLE dishes (
     dish_id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     price REAL NOT NULL CHECK (price > 0),
@@ -15,8 +22,8 @@ CREATE TABLE IF NOT EXISTS dishes (
     is_available INTEGER DEFAULT 1
 );
 
--- 3. Тапсырыстар кестесі
-CREATE TABLE IF NOT EXISTS orders (
+-- 4. Тапсырыстар кестесі
+CREATE TABLE orders (
     order_id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INT,
     table_number INT NOT NULL,
@@ -26,8 +33,8 @@ CREATE TABLE IF NOT EXISTS orders (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
--- 4. Тапсырыс құрамындағы тағамдар (Байланыс кестесі)
-CREATE TABLE IF NOT EXISTS order_items (
+-- 5. Тапсырыс құрамындағы тағамдар (Байланыс кестесі)
+CREATE TABLE order_items (
     item_id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INT,
     dish_id INT,
@@ -37,8 +44,8 @@ CREATE TABLE IF NOT EXISTS order_items (
     FOREIGN KEY (dish_id) REFERENCES dishes(dish_id)
 );
 
--- 5. Төлемдер кестесі
-CREATE TABLE IF NOT EXISTS payments (
+-- 6. Төлемдер кестесі
+CREATE TABLE payments (
     payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INT,
     amount REAL NOT NULL,
@@ -46,14 +53,11 @@ CREATE TABLE IF NOT EXISTS payments (
     FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE
 );
 
--- Мәліметтер енгізу (INSERT)
+-- 7. Бастапқы мәліметтерді енгізу (INSERT)
 INSERT INTO users (name, phone, role) VALUES 
 ('Ақнур', '+77011234567', 'Client'),
 ('Арман аспаз', '+77029876543', 'Cook'),
 ('Дана админ', '+77055554433', 'Admin');
-
--- Тағамдар кестесін тазалап, жаңадан толтыру
-DELETE FROM dishes;
 
 INSERT INTO dishes (dish_id, name, price, category, is_available) VALUES
 (1, 'Бургер', 1000, 'Фастфуд', 1),
@@ -70,19 +74,3 @@ INSERT INTO order_items (order_id, dish_id, quantity, price) VALUES
 
 INSERT INTO payments (order_id, amount, payment_type) VALUES 
 (1, 4800.00, 'Kaspi QR');
-
--- Мәліметтерді өзгерту (UPDATE)
-UPDATE dishes 
-SET price = 1800.00 
-WHERE name = 'Бургер';
-
-UPDATE orders 
-SET status = 'Preparing' 
-WHERE order_id = 1;
-
--- Мәліметтерді жою (DELETE)
--- Ескерту: 3-ші тағамды өшірмес бұрын order_items-те оған сілтеме жоқ екеніне көз жеткізу керек, 
--- әйтпесе foreign key қатесі шығуы мүмкін. Қажет болса бұл жолды аттап өтуге болады.
-DELETE FROM dishes 
-WHERE dish_id = 3;
-
