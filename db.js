@@ -138,6 +138,7 @@ function createPostgresAdapter(connectionString) {
         email TEXT,
         password_hash TEXT,
         role TEXT DEFAULT 'client',
+        is_active INTEGER DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
@@ -147,6 +148,7 @@ function createPostgresAdapter(connectionString) {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'client'`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active INTEGER DEFAULT 1`);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS tables (
