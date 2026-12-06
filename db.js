@@ -363,6 +363,34 @@ function createPostgresAdapter(connectionString) {
       await safeQuery(colSql);
     }
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS payments (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER,
+        amount REAL DEFAULT 0,
+        total_price REAL DEFAULT 0,
+        method TEXT DEFAULT 'kaspi',
+        payment_method TEXT DEFAULT 'kaspi',
+        status TEXT DEFAULT 'pending',
+        reference TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    for (const colSql of [
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS order_id INTEGER`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS amount REAL DEFAULT 0`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS total_price REAL DEFAULT 0`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS method TEXT DEFAULT 'kaspi'`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'kaspi'`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending'`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS reference TEXT`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+    ]) {
+      await safeQuery(colSql);
+    }
+
     console.log('PostgreSQL деректер қорына сәтті қосылды және кестелер дайындалды.');
   }
 
@@ -404,6 +432,7 @@ function createPostgresAdapter(connectionString) {
         const isInsertIntoMenuItems = /^\s*INSERT\s+INTO\s+menu_items\b/i.test(pgSql);
         const isInsertIntoReservations = /^\s*INSERT\s+INTO\s+reservations\b/i.test(pgSql);
         const isInsertIntoOrderItems = /^\s*INSERT\s+INTO\s+order_items\b/i.test(pgSql);
+        const isInsertIntoPayments = /^\s*INSERT\s+INTO\s+payments\b/i.test(pgSql);
 
         if (
           (isInsertIntoDishes ||
@@ -412,7 +441,8 @@ function createPostgresAdapter(connectionString) {
             isInsertIntoTables ||
             isInsertIntoMenuItems ||
             isInsertIntoReservations ||
-            isInsertIntoOrderItems) &&
+            isInsertIntoOrderItems ||
+            isInsertIntoPayments) &&
           !/\bRETURNING\b/i.test(pgSql)
         ) {
           pgSql = `${pgSql} RETURNING id`;
