@@ -366,6 +366,7 @@
 
   <script>
     const socket = io();
+    const FALLBACK_DISH_IMAGE = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600';
     let tables = [];
     let selectedTable = null;
     let menuItems = [];
@@ -536,9 +537,10 @@
 
       document.getElementById('customer-menu').innerHTML = list.map(m => {
         const avail = Boolean(m.is_available);
+        const imgSrc = m.image_url || FALLBACK_DISH_IMAGE;
         return `
           <div class="card" style="margin:0; opacity:${avail ? '1' : '0.65'};">
-            ${m.image_url ? `<img class="dish-img" src="${m.image_url}" alt="${m.name}" />` : ''}
+            <img class="dish-img" src="${imgSrc}" alt="${m.name}" onerror="this.onerror=null;this.src='${FALLBACK_DISH_IMAGE}';" />
             <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
               <div class="dish-title">${m.name}</div>
               <span class="badge-status ${avail ? 'st-ready' : 'st-rejected'}">${avail ? 'Қолжетімді' : 'Қолжетімсіз'}</span>
