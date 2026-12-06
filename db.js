@@ -84,7 +84,7 @@ function createSqliteAdapter() {
         instance.run(`
           CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
+            user_id INTEGER,
             total_price REAL NOT NULL,
             status TEXT DEFAULT 'Pending'
           )
@@ -127,6 +127,14 @@ function createPostgresAdapter(connectionString) {
     console.error('PostgreSQL pool қатесі:', err.message);
   });
 
+  async function safeQuery(sql) {
+    try {
+      await pool.query(sql);
+    } catch (err) {
+      // Игнорируем некритичные ошибки миграции, если колонка/ограничение уже в нужном состоянии
+    }
+  }
+
   async function initPostgresSchema() {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS users (
@@ -139,21 +147,29 @@ function createPostgresAdapter(connectionString) {
         password_hash TEXT,
         role TEXT DEFAULT 'client',
         is_active INTEGER DEFAULT 1,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'client'`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active INTEGER DEFAULT 1`);
+    for (const colSql of [
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'client'`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active INTEGER DEFAULT 1`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+    ]) {
+      await safeQuery(colSql);
+    }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS tables (
         id SERIAL PRIMARY KEY,
         table_number TEXT,
+        name TEXT,
         qr_code TEXT,
         qr_token TEXT,
         zone TEXT DEFAULT 'main',
@@ -161,36 +177,56 @@ function createPostgresAdapter(connectionString) {
         status TEXT DEFAULT 'available',
         reserved_by TEXT,
         reserved_phone TEXT,
-        reserved_time TEXT
+        reserved_time TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
-    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS qr_code TEXT`);
-    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS qr_token TEXT`);
-    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS zone TEXT DEFAULT 'main'`);
-    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS seats INTEGER DEFAULT 4`);
-    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'available'`);
+    for (const colSql of [
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS table_number TEXT`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS name TEXT`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS qr_code TEXT`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS qr_token TEXT`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS zone TEXT DEFAULT 'main'`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS seats INTEGER DEFAULT 4`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'available'`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS reserved_by TEXT`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS reserved_phone TEXT`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS reserved_time TEXT`,
+      `ALTER TABLE tables ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+    ]) {
+      await safeQuery(colSql);
+    }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS menu_items (
         id SERIAL PRIMARY KEY,
         name TEXT NOT NULL,
         description TEXT,
-        price REAL NOT NULL,
+        price REAL NOT NULL DEFAULT 0,
         cost REAL DEFAULT 0,
         category TEXT,
         prep_time INTEGER DEFAULT 15,
         prep_time_hint TEXT,
         available INTEGER DEFAULT 1,
         is_available INTEGER DEFAULT 1,
-        image_url TEXT
+        image_url TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
-    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS cost REAL DEFAULT 0`);
-    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_time INTEGER DEFAULT 15`);
-    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_time_hint TEXT`);
-    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS available INTEGER DEFAULT 1`);
-    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS is_available INTEGER DEFAULT 1`);
-    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS image_url TEXT`);
+    for (const colSql of [
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS description TEXT`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS price REAL DEFAULT 0`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS cost REAL DEFAULT 0`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS category TEXT`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_time INTEGER DEFAULT 15`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_time_hint TEXT`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS available INTEGER DEFAULT 1`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS is_available INTEGER DEFAULT 1`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS image_url TEXT`,
+      `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+    ]) {
+      await safeQuery(colSql);
+    }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS dishes (
@@ -201,8 +237,7 @@ function createPostgresAdapter(connectionString) {
         image_url TEXT
       )
     `);
-
-    await pool.query(`ALTER TABLE dishes ADD COLUMN IF NOT EXISTS image_url TEXT`);
+    await safeQuery(`ALTER TABLE dishes ADD COLUMN IF NOT EXISTS image_url TEXT`);
 
     for (const dish of SEED_DISHES) {
       await pool.query(
@@ -226,26 +261,74 @@ function createPostgresAdapter(connectionString) {
         id SERIAL PRIMARY KEY,
         user_id INTEGER,
         table_id INTEGER,
+        table_number TEXT,
         customer_name TEXT,
         customer_phone TEXT,
+        phone TEXT,
         items_json TEXT,
-        total_price REAL NOT NULL,
+        notes TEXT,
+        comment TEXT,
+        total_price REAL DEFAULT 0,
         total_amount REAL DEFAULT 0,
         status TEXT DEFAULT 'Pending',
         payment_status TEXT DEFAULT 'unpaid',
+        payment_method TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    for (const colSql of [
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS user_id INTEGER`,
+      `ALTER TABLE orders ALTER COLUMN user_id DROP NOT NULL`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS table_id INTEGER`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS table_number TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_name TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_phone TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS phone TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS items_json TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS notes TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS comment TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_price REAL DEFAULT 0`,
+      `ALTER TABLE orders ALTER COLUMN total_price DROP NOT NULL`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_amount REAL DEFAULT 0`,
+      `ALTER TABLE orders ALTER COLUMN total_amount DROP NOT NULL`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Pending'`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'unpaid'`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+    ]) {
+      await safeQuery(colSql);
+    }
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS reservations (
+        id SERIAL PRIMARY KEY,
+        table_id INTEGER,
+        customer_name TEXT,
+        customer_phone TEXT,
+        phone TEXT,
+        guests INTEGER DEFAULT 2,
+        reserved_time TEXT,
+        status TEXT DEFAULT 'confirmed',
+        notes TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS user_id INTEGER`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS table_id INTEGER`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_name TEXT`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_phone TEXT`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS items_json TEXT`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_price REAL DEFAULT 0`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_amount REAL DEFAULT 0`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Pending'`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'unpaid'`);
-    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS order_items (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER,
+        menu_item_id INTEGER,
+        dish_id INTEGER,
+        name TEXT,
+        price REAL DEFAULT 0,
+        quantity INTEGER DEFAULT 1,
+        status TEXT DEFAULT 'Pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
 
     console.log('PostgreSQL деректер қорына сәтті қосылды және кестелер дайындалды.');
   }
@@ -286,13 +369,17 @@ function createPostgresAdapter(connectionString) {
         const isInsertIntoUsers = /^\s*INSERT\s+INTO\s+users\b/i.test(pgSql);
         const isInsertIntoTables = /^\s*INSERT\s+INTO\s+tables\b/i.test(pgSql);
         const isInsertIntoMenuItems = /^\s*INSERT\s+INTO\s+menu_items\b/i.test(pgSql);
+        const isInsertIntoReservations = /^\s*INSERT\s+INTO\s+reservations\b/i.test(pgSql);
+        const isInsertIntoOrderItems = /^\s*INSERT\s+INTO\s+order_items\b/i.test(pgSql);
 
         if (
           (isInsertIntoDishes ||
             isInsertIntoOrders ||
             isInsertIntoUsers ||
             isInsertIntoTables ||
-            isInsertIntoMenuItems) &&
+            isInsertIntoMenuItems ||
+            isInsertIntoReservations ||
+            isInsertIntoOrderItems) &&
           !/\bRETURNING\b/i.test(pgSql)
         ) {
           pgSql = `${pgSql} RETURNING id`;
