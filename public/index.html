@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant Management System</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --card-alt: #f1f5f9;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #ea580c;
+      --primary-hover: #c2410c;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .nav {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; gap: 10px; }
+    .pill {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #ffedd5;
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .nav-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+    .btn:hover { background: var(--card-alt); }
+    .btn.active, .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { background: #cbd5e1; border-color: #cbd5e1; cursor: not-allowed; }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .btn-sm { padding: 5px 10px; font-size: 0.8rem; border-radius: 8px; }
+
+    .container { max-width: 1280px; margin: 0 auto; padding: 22px 20px 64px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 360px; gap: 22px; align-items: start; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+      gap: 16px;
+    }
+    .dish-img {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      border-radius: 10px;
+      background: var(--card-alt);
+      margin-bottom: 10px;
+    }
+    .dish-title { font-weight: 700; font-size: 1.03rem; }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .price { font-weight: 800; color: var(--primary); font-size: 1.08rem; }
+
+    .badge-status {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .st-new, .st-pending, .st-unpaid { background: #fef3c7; color: #92400e; }
+    .st-accepted, .st-preparing { background: #dbeafe; color: #1e40af; }
+    .st-ready, .st-confirmed, .st-paid, .st-delivered { background: #dcfce7; color: #166534; }
+    .st-rejected, .st-cancelled, .st-failed { background: #fee2e2; color: #991b1b; }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+      background: var(--card);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border-radius: var(--radius);
+      overflow: hidden;
+      font-size: 0.88rem;
+    }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--card-alt); font-weight: 700; }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .stat-val { font-size: 1.45rem; font-weight: 800; margin-top: 4px; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--text);
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.2s;
+      z-index: 100;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <div class="brand">
+        <span>🍽️ Restaurant Management System</span>
+        <span class="pill" id="active-table-badge">Үстел таңдалмаған</span>
+      </div>
+      <div class="nav-actions">
+        <button class="btn active" id="nav-customer" onclick="showView('customer')">Клиент (Мәзір &amp; Тапсырыс)</button>
+        <button class="btn" id="nav-reserve" onclick="showView('reserve')">Үстел брондау</button>
+        <button class="btn" id="nav-staff-login" onclick="showView('staff-login')">Қызметкерге кіру</button>
+        <button class="btn" id="nav-chef" style="display:none;" onclick="showView('chef')">Аспаз (KDS)</button>
+        <button class="btn" id="nav-waiter" style="display:none;" onclick="showView('waiter')">Официант</button>
+        <button class="btn" id="nav-admin" style="display:none;" onclick="showView('admin')">Администратор</button>
+        <button class="btn btn-sm" id="btn-logout" style="display:none;" onclick="logoutStaff()">Шығу</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 1. КЛИЕНТ ИНТЕРФЕЙСІ (ТІРКЕЛУСІЗ, ТЕЛЕФОН НӨМІРІМЕН) -->
+    <section id="view-customer" class="view active">
+      <div class="card" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
+        <div>
+          <strong>QR / Үстел таңдау:</strong>
+          <span class="muted">Әр үстелдің өз сілтемесі бар (мысалы: <code>?table=qr-table-01-a1b2</code>)</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; min-width:260px;">
+          <select id="table-select" style="margin:0; width:auto;" onchange="selectTableByToken(this.value)"></select>
+          <button class="btn btn-sm" onclick="copyCurrentQrLink()">QR сілтемені көшіру</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;" id="category-bar"></div>
+          <div class="menu-grid" id="customer-menu"></div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">🛒 Себет және Тапсырыс</h3>
+            <div id="cart-list" class="muted">Себет бос</div>
+            <div style="display:flex; justify-content:space-between; font-weight:800; font-size:1.08rem; margin:12px 0;">
+              <span>Жалпы сома:</span>
+              <span id="cart-total">0 ₸</span>
+            </div>
+
+            <label class="muted">Телефон нөмірі (міндетті, тіркелу қажет емес)</label>
+            <input type="tel" id="order-phone" placeholder="+7 707 123 45 67" />
+
+            <label class="muted">Атыңыз (міндетті емес)</label>
+            <input type="text" id="order-name" placeholder="Айдана" />
+
+            <button class="btn btn-primary" style="width:100%;" onclick="submitOrder()">Тапсырысты рәсімдеу</button>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-bottom:8px;">📍 Тапсырыс мәртебесі және Kaspi QR</h3>
+            <div style="display:flex; gap:8px;">
+              <input type="tel" id="track-phone" placeholder="Нөміріңізді жазыңыз" style="margin:0;" />
+              <button class="btn btn-sm" onclick="loadMyOrders()">Іздеу</button>
+            </div>
+            <div id="my-orders-box" style="margin-top:12px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ҮСТЕЛДЕРДІ АЛДЫН АЛА БРОНДАУ -->
+    <section id="view-reserve" class="view">
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-bottom:12px;">🪑 Үстел брондау</h3>
+          <label class="muted">Күні</label>
+          <input type="date" id="res-date" onchange="checkAvailableTables()" />
+
+          <label class="muted">Уақыт слоты</label>
+          <select id="res-slot" onchange="checkAvailableTables()">
+            <option value="12:00-14:00">12:00 - 14:00</option>
+            <option value="14:00-16:00">14:00 - 16:00</option>
+            <option value="18:00-20:00">18:00 - 20:00</option>
+            <option value="20:00-22:00">20:00 - 22:00</option>
+          </select>
+
+          <label class="muted">Қонақтар саны</label>
+          <input type="number" id="res-guests" value="2" min="1" max="12" onchange="checkAvailableTables()" />
+
+          <label class="muted">Бос үстел</label>
+          <select id="res-table"></select>
+
+          <label class="muted">Аты-жөніңіз</label>
+          <input type="text" id="res-name" placeholder="Әлихан" />
+
+          <label class="muted">Телефон нөмірі</label>
+          <input type="tel" id="res-phone" placeholder="+7 701 555 44 33" />
+
+          <button class="btn btn-primary" style="width:100%;" onclick="createReservation()">Брондауды растау</button>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom:10px;">🔎 Менің брондауларым</h3>
+          <div style="display:flex; gap:8px;">
+            <input type="tel" id="res-lookup-phone" placeholder="Телефон нөмірі" style="margin:0;" />
+            <button class="btn btn-sm" onclick="loadMyReservations()">Тексеру</button>
+          </div>
+          <div id="my-reservations-box" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. ҚЫЗМЕТКЕРЛЕРГЕ КІРУ (CHEF, WAITER, ADMIN) -->
+    <section id="view-staff-login" class="view">
+      <div class="card" style="max-width:440px; margin:20px auto;">
+        <h3 style="margin-bottom:8px;">🔐 Қызметкерлер панеліне кіру</h3>
+        <p class="muted" style="margin-bottom:14px;">
+          Тест аккаунттары: <code>admin / admin123</code>, <code>chef / chef123</code>, <code>waiter / waiter123</code>
+        </p>
+        <label class="muted">Логин</label>
+        <input type="text" id="login-username" placeholder="admin / chef / waiter" />
+        <label class="muted">Пароль</label>
+        <input type="password" id="login-password" placeholder="••••••••" />
+        <button class="btn btn-primary" style="width:100%;" onclick="loginStaff()">Кіру</button>
+      </div>
+    </section>
+
+    <!-- 4. АСПАЗ ЭКРАНЫ (CHEF / KDS) -->
+    <section id="view-chef" class="view">
+      <h2 style="margin-bottom:14px;">👨‍🍳 Аспаз экраны (Kitchen Display)</h2>
+      <div id="chef-orders"></div>
+    </section>
+
+    <!-- 5. ОФИЦИАНТ ЭКРАНЫ (WAITER) -->
+    <section id="view-waiter" class="view">
+      <h2 style="margin-bottom:14px;">🛎️ Официант панелі</h2>
+      <div id="waiter-orders"></div>
+    </section>
+
+    <!-- 6. АДМИНИСТРАТОР ПАНЕЛІ (ADMIN DASHBOARD) -->
+    <section id="view-admin" class="view">
+      <h2 style="margin-bottom:14px;">⚙️ Администратор Dashboard</h2>
+
+      <div class="stats-row" id="admin-stats-cards"></div>
+
+      <!-- ТЕК АДМИНИСТРАТОРҒА: КЕЛЕСІ АПТАДАҒЫ СҰРАНЫС БОЛЖАМЫ -->
+      <div class="card">
+        <h3 style="margin-bottom:6px;">📈 Тағамдарға келесі аптадағы сұраныс болжамы (Тек Администраторға)</h3>
+        <p class="muted" style="margin-bottom:12px;">Кай тағамға сұраныс жоғары, орташа немесе төмен болатынын көрсетеді.</p>
+        <div style="max-height:320px; margin-bottom:14px;">
+          <canvas id="forecastChart"></canvas>
+        </div>
+        <div id="forecast-table-wrap"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-bottom:10px;">📋 Мәзірді басқару</h3>
+          <div id="admin-menu-list"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:10px;">➕ Жаңа тағам қосу</h3>
+          <label class="muted">Атауы</label>
+          <input type="text" id="adm-dish-name" placeholder="Қуырдақ" />
+          <label class="muted">Категория</label>
+          <select id="adm-dish-cat">
+            <option value="Ыстық тағам">Ыстық тағам</option>
+            <option value="Салат">Салат</option>
+            <option value="Сусын">Сусын</option>
+            <option value="Десерт">Десерт</option>
+          </select>
+          <label class="muted">Сипаттамасы</label>
+          <textarea id="adm-dish-desc" rows="2" placeholder="Қысқаша сипаттама"></textarea>
+          <label class="muted">Сурет сілтемесі (URL)</label>
+          <input type="text" id="adm-dish-img" placeholder="https://..." />
+          <label class="muted">Бағасы (₸)</label>
+          <input type="number" id="adm-dish-price" placeholder="2800" />
+          <label class="muted">Өзіндік құны (₸)</label>
+          <input type="number" id="adm-dish-cost" placeholder="1200" />
+          <button class="btn btn-primary" style="width:100%;" onclick="adminAddDish()">Сақтау</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:10px;">📅 Брондауларды басқару</h3>
+        <div id="admin-reservations-wrap"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:10px;">🧾 Барлық тапсырыстар тарихы</h3>
+        <div id="admin-orders-wrap"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const socket = io();
+    let tables = [];
+    let selectedTable = null;
+    let menuItems = [];
+    let selectedCategory = 'Барлығы';
+    let cart = [];
+    let staffToken = localStorage.getItem('rms_staff_token') || '';
+    let staffUser = JSON.parse(localStorage.getItem('rms_staff_user') || 'null');
+    let forecastChartInstance = null;
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function statusBadge(st) {
+      return `<span class="badge-status st-${st}">${st}</span>`;
+    }
+
+    function showView(viewId) {
+      if (['chef', 'waiter', 'admin'].includes(viewId)) {
+        if (!staffUser || (viewId !== 'admin' && staffUser.role !== viewId && staffUser.role !== 'admin')) {
+          toast('Бұл бөлімге тиісті рөлмен кіру қажет');
+          viewId = 'staff-login';
+        }
+      }
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + viewId).classList.add('active');
+      document.querySelectorAll('header .btn').forEach(b => b.classList.remove('active'));
+      const navBtn = document.getElementById('nav-' + viewId);
+      if (navBtn) navBtn.classList.add('active');
+
+      if (viewId === 'reserve') checkAvailableTables();
+      if (viewId === 'chef' || viewId === 'waiter') loadStaffOrders();
+      if (viewId === 'admin') loadAdminAll();
+    }
+
+    function applyRoleNav() {
+      document.getElementById('nav-chef').style.display = 'none';
+      document.getElementById('nav-waiter').style.display = 'none';
+      document.getElementById('nav-admin').style.display = 'none';
+      document.getElementById('btn-logout').style.display = 'none';
+
+      if (staffUser) {
+        document.getElementById('btn-logout').style.display = 'inline-block';
+        if (staffUser.role === 'chef' || staffUser.role === 'admin') {
+          document.getElementById('nav-chef').style.display = 'inline-block';
+        }
+        if (staffUser.role === 'waiter' || staffUser.role === 'admin') {
+          document.getElementById('nav-waiter').style.display = 'inline-block';
+        }
+        if (staffUser.role === 'admin') {
+          document.getElementById('nav-admin').style.display = 'inline-block';
+        }
+      }
+    }
+
+    async function loginStaff() {
+      const username = document.getElementById('login-username').value.trim();
+      const password = document.getElementById('login-password').value;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error || 'Кіру қатесі');
+
+      staffToken = data.token;
+      staffUser = data.user;
+      localStorage.setItem('rms_staff_token', staffToken);
+      localStorage.setItem('rms_staff_user', JSON.stringify(staffUser));
+      applyRoleNav();
+      toast(`Қош келдіңіз, ${staffUser.full_name} (${staffUser.role})`);
+
+      if (staffUser.role === 'admin') showView('admin');
+      else if (staffUser.role === 'chef') showView('chef');
+      else showView('waiter');
+    }
+
+    function logoutStaff() {
+      staffToken = '';
+      staffUser = null;
+      localStorage.removeItem('rms_staff_token');
+      localStorage.removeItem('rms_staff_user');
+      applyRoleNav();
+      showView('customer');
+      toast('Аккаунттан шықтыңыз');
+    }
+
+    function staffHeaders() {
+      return {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${staffToken}`
+      };
+    }
+
+    async function loadTablesAndUrl() {
+      const res = await fetch('/api/tables');
+      const data = await res.json();
+      tables = data.tables || [];
+
+      const sel = document.getElementById('table-select');
+      sel.innerHTML = `<option value="">Үстелді таңдаңыз</option>` + tables.map(t =>
+        `<option value="${t.qr_token}">Үстел №${t.table_number} (${t.zone}, ${t.seats} орын)</option>`
+      ).join('');
+
+      const params = new URLSearchParams(window.location.search);
+      const qrParam = params.get('table');
+      if (qrParam) {
+        sel.value = qrParam;
+        await selectTableByToken(qrParam);
+      }
+    }
+
+    async function selectTableByToken(token) {
+      if (!token) {
+        selectedTable = null;
+        document.getElementById('active-table-badge').textContent = 'Үстел таңдалмаған';
+        return;
+      }
+      const res = await fetch(`/api/table/${encodeURIComponent(token)}`);
+      const data = await res.json();
+      if (res.ok && data.table) {
+        selectedTable = data.table;
+        document.getElementById('active-table-badge').textContent =
+          `Үстел №${selectedTable.table_number} (${selectedTable.zone})`;
+      }
+    }
+
+    function copyCurrentQrLink() {
+      const token = selectedTable ? selectedTable.qr_token : (tables[0] ? tables[0].qr_token : '');
+      if (!token) return;
+      const url = `${window.location.origin}/?table=${encodeURIComponent(token)}`;
+      navigator.clipboard?.writeText(url);
+      toast(`QR сілтеме көшірілді: ${url}`);
+    }
+
+    async function loadMenu() {
+      const res = await fetch('/api/menu');
+      const data = await res.json();
+      menuItems = data.items || [];
+      renderCategories();
+      renderCustomerMenu();
+    }
+
+    function renderCategories() {
+      const cats = ['Барлығы', ...new Set(menuItems.map(m => m.category))];
+      document.getElementById('category-bar').innerHTML = cats.map(c =>
+        `<button class="btn btn-sm ${c === selectedCategory ? 'active' : ''}" onclick="setCategory('${c}')">${c}</button>`
+      ).join('');
+    }
+
+    function setCategory(cat) {
+      selectedCategory = cat;
+      renderCategories();
+      renderCustomerMenu();
+    }
+
+    function renderCustomerMenu() {
+      const list = selectedCategory === 'Барлығы'
+        ? menuItems
+        : menuItems.filter(m => m.category === selectedCategory);
+
+      document.getElementById('customer-menu').innerHTML = list.map(m => {
+        const avail = Boolean(m.is_available);
+        return `
+          <div class="card" style="margin:0; opacity:${avail ? '1' : '0.65'};">
+            ${m.image_url ? `<img class="dish-img" src="${m.image_url}" alt="${m.name}" />` : ''}
+            <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
+              <div class="dish-title">${m.name}</div>
+              <span class="badge-status ${avail ? 'st-ready' : 'st-rejected'}">${avail ? 'Қолжетімді' : 'Қолжетімсіз'}</span>
+            </div>
+            <div class="muted" style="margin:4px 0 8px;">${m.category} • ~${m.prep_time_hint || 15} мин</div>
+            <p class="muted" style="margin-bottom:10px;">${m.description || ''}</p>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="price">${Number(m.price).toLocaleString()} ₸</span>
+              <button class="btn btn-primary btn-sm" ${!avail ? 'disabled' : ''} onclick="addToCart(${m.id})">
+                ${avail ? 'Себетке' : 'Жоқ'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToCart(id) {
+      const item = menuItems.find(m => m.id === id);
+      if (!item || !item.is_available) return;
+      const found = cart.find(c => c.menu_item_id === id);
+      if (found) found.quantity += 1;
+      else cart.push({ menu_item_id: item.id, name: item.name, price: item.price, quantity: 1 });
+      renderCart();
+      toast(`${item.name} себетке қосылды`);
+    }
+
+    function changeCartQty(id, delta) {
+      const found = cart.find(c => c.menu_item_id === id);
+      if (!found) return;
+      found.quantity += delta;
+      if (found.quantity <= 0) cart = cart.filter(c => c.menu_item_id !== id);
+      renderCart();
+    }
+
+    function renderCart() {
+      const box = document.getElementById('cart-list');
+      if (cart.length === 0) {
+        box.innerHTML = 'Себет бос';
+        document.getElementById('cart-total').textContent = '0 ₸';
+        return;
+      }
+      const total = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+      box.innerHTML = cart.map(i => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-weight:600;">${i.name}</div>
+            <div class="muted">${(i.price * i.quantity).toLocaleString()} ₸</div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button class="btn btn-sm" onclick="changeCartQty(${i.menu_item_id}, -1)">-</button>
+            <span>${i.quantity}</span>
+            <button class="btn btn-sm" onclick="changeCartQty(${i.menu_item_id}, 1)">+</button>
+          </div>
+        </div>
+      `).join('');
+      document.getElementById('cart-total').textContent = `${total.toLocaleString()} ₸`;
+    }
+
+    async function submitOrder() {
+      const phone = document.getElementById('order-phone').value.trim();
+      const name = document.getElementById('order-name').value.trim();
+      if (!phone) return toast('Телефон нөмірін енгізіңіз');
+      if (cart.length === 0) return toast('Себет бос');
+
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          table_id: selectedTable ? selectedTable.id : null,
+          qr_token: selectedTable ? selectedTable.qr_token : null,
+          customer_phone: phone,
+          customer_name: name,
+          items: cart
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error || 'Тапсырыс қатесі');
+
+      cart = [];
+      renderCart();
+      document.getElementById('track-phone').value = phone;
+      toast(`№${data.order.id} тапсырыс қабылданды!`);
+      loadMyOrders();
+    }
+
+    async function loadMyOrders() {
+      const phone = document.getElementById('track-phone').value.trim();
+      if (!phone) return;
+      const res = await fetch(`/api/orders/by-phone?phone=${encodeURIComponent(phone)}`);
+      const data = await res.json();
+      const orders = data.orders || [];
+      const box = document.getElementById('my-orders-box');
+      if (orders.length === 0) {
+        box.innerHTML = '<div class="muted">Тапсырыстар табылмады</div>';
+        return;
+      }
+      box.innerHTML = orders.map(o => `
+        <div class="card" style="padding:12px; margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>Тапсырыс #${o.id}</strong>
+            ${statusBadge(o.status)}
+          </div>
+          <div class="muted" style="margin:4px 0;">
+            Үстел: ${o.table_number ? '№' + o.table_number : 'Көрсетілмеген'} •
+            Дайындалу уақыты: <strong>${o.prep_minutes ? o.prep_minutes + ' мин' : 'Аспаз белгілейді'}</strong>
+          </div>
+          <div style="font-size:0.88rem; margin-bottom:6px;">
+            ${(o.items || []).map(it => `${it.dish_name} ×${it.quantity}`).join(', ')}
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span>Сомасы: <strong>${Number(o.total_amount).toLocaleString()} ₸</strong> • Төлем: ${statusBadge(o.payment_status)}</span>
+            ${o.payment_status !== 'paid' ? `
+              <button class="btn btn-sm btn-primary" onclick="payKaspi(${o.id})">Kaspi QR төлеу</button>
+              <button class="btn btn-sm btn-success" onclick="confirmKaspi(${o.id})">Төлемді растау (Тест)</button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function payKaspi(orderId) {
+      const res = await fetch(`/api/payments/${orderId}/initiate-kaspi`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        toast(`Kaspi QR ашылды (${data.kaspi_qr_payload.amount} ₸). Тест үшін «Төлемді растау» басыңыз.`);
+        loadMyOrders();
+      }
+    }
+
+    async function confirmKaspi(orderId) {
+      const res = await fetch(`/api/payments/${orderId}/confirm-kaspi`, { method: 'POST' });
+      if (res.ok) {
+        toast(`№${orderId} тапсырыс төлемі расталды (PAID)`);
+        loadMyOrders();
+      }
+    }
+
+    // --- БРОНДАУ ---
+    async function checkAvailableTables() {
+      const date = document.getElementById('res-date').value;
+      const slot = document.getElementById('res-slot').value;
+      const guests = document.getElementById('res-guests').value || 1;
+      if (!date) return;
+
+      const res = await fetch(`/api/reservations/available?date=${encodeURIComponent(date)}&time_slot=${encodeURIComponent(slot)}&guests=${encodeURIComponent(guests)}`);
+      const data = await res.json();
+      const sel = document.getElementById('res-table');
+      const freeTables = data.tables || [];
+      if (freeTables.length === 0) {
+        sel.innerHTML = `<option value="">Бос үстел жоқ</option>`;
+      } else {
+        sel.innerHTML = freeTables.map(t =>
+          `<option value="${t.id}">Үстел №${t.table_number} (${t.zone}, ${t.seats} орын)</option>`
+        ).join('');
+      }
+    }
+
+    async function createReservation() {
+      const payload = {
+        table_id: Number(document.getElementById('res-table').value),
+        reservation_date: document.getElementById('res-date').value,
+        time_slot: document.getElementById('res-slot').value,
+        guests_count: Number(document.getElementById('res-guests').value),
+        customer_name: document.getElementById('res-name').value.trim(),
+        customer_phone: document.getElementById('res-phone').value.trim()
+      };
+      const res = await fetch('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error || 'Брондау қатесі');
+      toast('Брондау сұранысы жіберілді!');
+      document.getElementById('res-lookup-phone').value = payload.customer_phone;
+      checkAvailableTables();
+      loadMyReservations();
+    }
+
+    async function loadMyReservations() {
+      const phone = document.getElementById('res-lookup-phone').value.trim();
+      if (!phone) return;
+      const res = await fetch(`/api/reservations/by-phone?phone=${encodeURIComponent(phone)}`);
+      const data = await res.json();
+      const list = data.reservations || [];
+      document.getElementById('my-reservations-box').innerHTML = list.length
+        ? list.map(r => `
+          <div class="card" style="padding:10px; margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between;">
+              <strong>Үстел №${r.table_number} • ${r.reservation_date} (${r.time_slot})</strong>
+              ${statusBadge(r.status)}
+            </div>
+            <div class="muted">${r.guests_count} қонақ • ${r.customer_name}</div>
+          </div>
+        `).join('')
+        : '<div class="muted">Брондау табылмады</div>';
+    }
+
+    // --- АСПАЗ & ОФИЦИАНТ ---
+    async function loadStaffOrders() {
+      if (!staffToken) return;
+      const res = await fetch('/api/staff/orders', { headers: staffHeaders() });
+      if (!res.ok) return;
+      const data = await res.json();
+      const orders = data.orders || [];
+      renderChefOrders(orders);
+      renderWaiterOrders(orders);
+    }
+
+    function renderChefOrders(orders) {
+      const active = orders.filter(o => ['new', 'accepted', 'preparing', 'ready'].includes(o.status));
+      document.getElementById('chef-orders').innerHTML = active.length ? active.map(o => `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <strong>Тапсырыс #${o.id}</strong> — Үстел ${o.table_number ? '№' + o.table_number : 'Көрсетілмеген'}
+              <span class="muted">(${o.customer_phone})</span>
+            </div>
+            <div>${statusBadge(o.status)} ${o.prep_minutes ? `<strong>${o.prep_minutes} мин</strong>` : ''}</div>
+          </div>
+          <div style="margin:8px 0;">
+            ${(o.items || []).map(i => `<div>• <strong>${i.dish_name}</strong> × ${i.quantity} ${i.notes ? `<span class="muted">(${i.notes})</span>` : ''}</div>`).join('')}
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="number" id="prep-${o.id}" value="${o.prep_minutes || 15}" min="1" max="240" style="width:90px; margin:0;" />
+            <button class="btn btn-sm btn-primary" onclick="chefAccept(${o.id})">Accept Order (Уақытпен)</button>
+            <button class="btn btn-sm" onclick="chefStatus(${o.id}, 'preparing')">Preparing</button>
+            <button class="btn btn-sm btn-success" onclick="chefStatus(${o.id}, 'ready')">Ready (Дайын)</button>
+          </div>
+        </div>
+      `).join('') : '<div class="card muted">Асханада белсенді тапсырыс жоқ</div>';
+    }
+
+    async function chefAccept(orderId) {
+      const prepMinutes = Number(document.getElementById(`prep-${orderId}`).value);
+      const res = await fetch(`/api/chef/orders/${orderId}/accept`, {
+        method: 'PATCH',
+        headers: staffHeaders(),
+        body: JSON.stringify({ prep_minutes: prepMinutes })
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error);
+      toast(`№${orderId} қабылданды (${prepMinutes} мин)`);
+      loadStaffOrders();
+    }
+
+    async function chefStatus(orderId, status) {
+      const res = await fetch(`/api/chef/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: staffHeaders(),
+        body: JSON.stringify({ status })
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error);
+      toast(`№${orderId} күйі: ${status}`);
+      loadStaffOrders();
+    }
+
+    function renderWaiterOrders(orders) {
+      const active = orders.filter(o => o.status !== 'delivered' && o.status !== 'cancelled');
+      document.getElementById('waiter-orders').innerHTML = active.length ? active.map(o => `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <strong>Үстел ${o.table_number ? '№' + o.table_number : '—'}</strong> • Тапсырыс #${o.id}
+            </div>
+            <div>${statusBadge(o.status)} Төлем: ${statusBadge(o.payment_status)}</div>
+          </div>
+          <div class="muted" style="margin:6px 0;">
+            ${o.prep_minutes ? `Дайындалу уақыты: ${o.prep_minutes} мин • ` : ''}
+            ${(o.items || []).map(i => `${i.dish_name} ×${i.quantity}`).join(', ')}
+          </div>
+          <button class="btn btn-sm btn-success" onclick="waiterDeliver(${o.id})">Delivered (Жеткізілді)</button>
+        </div>
+      `).join('') : '<div class="card muted">Жеткізілетін белсенді тапсырыс жоқ</div>';
+    }
+
+    async function waiterDeliver(orderId) {
+      const res = await fetch(`/api/waiter/orders/${orderId}/deliver`, {
+        method: 'PATCH',
+        headers: staffHeaders()
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error);
+      toast(`№${orderId} тапсырыс жеткізілді`);
+      loadStaffOrders();
+    }
+
+    // --- АДМИНИСТРАТОР ---
+    async function loadAdminAll() {
+      if (!staffToken || !staffUser || staffUser.role !== 'admin') return;
+      const [statsRes, forecastRes, resvRes, ordersRes] = await Promise.all([
+        fetch('/api/admin/stats', { headers: staffHeaders() }),
+        fetch('/api/admin/forecast', { headers: staffHeaders() }),
+        fetch('/api/admin/reservations', { headers: staffHeaders() }),
+        fetch('/api/staff/orders', { headers: staffHeaders() })
+      ]);
+
+      if (statsRes.ok) renderAdminStats(await statsRes.json());
+      if (forecastRes.ok) renderForecast(await forecastRes.json());
+      if (resvRes.ok) renderAdminReservations(await resvRes.json());
+      if (ordersRes.ok) renderAdminOrders(await ordersRes.json());
+      renderAdminMenu();
+    }
+
+    function renderAdminStats(s) {
+      const topName = s.top_dishes && s.top_dishes[0] ? `${s.top_dishes[0].name} (${s.top_dishes[0].sold_qty})` : '—';
+      document.getElementById('admin-stats-cards').innerHTML = `
+        <div class="card"><div class="muted">Жалпы тапсырыс</div><div class="stat-val">${s.total_orders}</div></div>
+        <div class="card"><div class="muted">Жалпы түсім</div><div class="stat-val">${Number(s.total_revenue).toLocaleString()} ₸</div></div>
+        <div class="card"><div class="muted">Үздік тағам</div><div class="stat-val" style="font-size:1.1rem;">${topName}</div></div>
+      `;
+    }
+
+    function renderForecast(data) {
+      const list = data.forecast || [];
+      const labels = list.map(f => f.dish_name);
+      const values = list.map(f => f.predicted_next_week);
+
+      const ctx = document.getElementById('forecastChart');
+      if (forecastChartInstance) forecastChartInstance.destroy();
+      forecastChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Келесі аптадағы болжамды сұраныс (порция)',
+            data: values,
+            backgroundColor: '#ea580c'
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+
+      document.getElementById('forecast-table-wrap').innerHTML = `
+        <table>
+          <thead><tr><th>Тағам</th><th>Категория</th><th>Алдыңғы апта</th><th>Келесі апта болжамы</th><th>Өзгеріс</th><th>Сұраныс</th></tr></thead>
+          <tbody>
+            ${list.map(f => `
+              <tr>
+                <td><strong>${f.dish_name}</strong></td>
+                <td>${f.category}</td>
+                <td>${f.baseline_week}</td>
+                <td><strong>${f.predicted_next_week}</strong></td>
+                <td>${f.change_pct >= 0 ? '+' : ''}${f.change_pct}%</td>
+                <td>${f.demand_level}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderAdminMenu() {
+      document.getElementById('admin-menu-list').innerHTML = menuItems.map(m => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border); gap:8px;">
+          <div>
+            <strong>${m.name}</strong> <span class="muted">(${Number(m.price).toLocaleString()} ₸)</span>
+            <div>${statusBadge(m.is_available ? 'ready' : 'rejected')}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm" onclick="toggleDishAvail(${m.id}, ${m.is_available ? 0 : 1})">
+              ${m.is_available ? 'Қолжетімсіз ету' : 'Қолжетімді ету'}
+            </button>
+            <button class="btn btn-sm btn-danger" onclick="deleteDishAdmin(${m.id})">Өшіру</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function adminAddDish() {
+      const payload = {
+        name: document.getElementById('adm-dish-name').value.trim(),
+        category: document.getElementById('adm-dish-cat').value,
+        description: document.getElementById('adm-dish-desc').value.trim(),
+        image_url: document.getElementById('adm-dish-img').value.trim(),
+        price: Number(document.getElementById('adm-dish-price').value),
+        cost: Number(document.getElementById('adm-dish-cost').value || 0),
+        is_available: 1
+      };
+      const res = await fetch('/api/admin/menu', {
+        method: 'POST',
+        headers: staffHeaders(),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error);
+      toast('Жаңа тағам қосылды');
+      loadMenu();
+    }
+
+    async function toggleDishAvail(id, nextVal) {
+      const res = await fetch(`/api/admin/menu/${id}`, {
+        method: 'PUT',
+        headers: staffHeaders(),
+        body: JSON.stringify({ is_available: nextVal })
+      });
+      if (res.ok) {
+        toast('Тағам мәртебесі жаңартылды');
+        loadMenu();
+      }
+    }
+
+    async function deleteDishAdmin(id) {
+      const res = await fetch(`/api/admin/menu/${id}`, {
+        method: 'DELETE',
+        headers: staffHeaders()
+      });
+      if (res.ok) {
+        toast('Тағам өшірілді');
+        loadMenu();
+      }
+    }
+
+    function renderAdminReservations(data) {
+      const list = data.reservations || [];
+      document.getElementById('admin-reservations-wrap').innerHTML = list.length ? `
+        <table>
+          <thead><tr><th>ID</th><th>Үстел</th><th>Күні / Уақыты</th><th>Қонақ</th><th>Күйі</th><th>Әрекет</th></tr></thead>
+          <tbody>
+            ${list.map(r => `
+              <tr>
+                <td>#${r.id}</td>
+                <td>Үстел №${r.table_number} (${r.guests_count} қонақ)</td>
+                <td>${r.reservation_date} • ${r.time_slot}</td>
+                <td>${r.customer_name} (${r.customer_phone})</td>
+                <td>${statusBadge(r.status)}</td>
+                <td>
+                  <button class="btn btn-sm btn-success" onclick="setReservationStatus(${r.id}, 'confirmed')">Растау</button>
+                  <button class="btn btn-sm btn-danger" onclick="setReservationStatus(${r.id}, 'rejected')">Бас тарту</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="muted">Брондаулар жоқ</div>';
+    }
+
+    async function setReservationStatus(id, status) {
+      const res = await fetch(`/api/admin/reservations/${id}`, {
+        method: 'PATCH',
+        headers: staffHeaders(),
+        body: JSON.stringify({ status })
+      });
+      if (res.ok) {
+        toast(`Брондау күйі: ${status}`);
+        loadAdminAll();
+      }
+    }
+
+    function renderAdminOrders(data) {
+      const list = data.orders || [];
+      document.getElementById('admin-orders-wrap').innerHTML = list.length ? `
+        <table>
+          <thead><tr><th>ID</th><th>Үстел / Телефон</th><th>Сомасы</th><th>Төлем</th><th>Мәртебе</th><th>Уақыты</th></tr></thead>
+          <tbody>
+            ${list.map(o => `
+              <tr>
+                <td>#${o.id}</td>
+                <td>${o.table_number ? 'Үстел №' + o.table_number : '—'} • ${o.customer_phone}</td>
+                <td><strong>${Number(o.total_amount).toLocaleString()} ₸</strong></td>
+                <td>${statusBadge(o.payment_status)}</td>
+                <td>${statusBadge(o.status)}</td>
+                <td class="muted">${o.prep_minutes ? o.prep_minutes + ' мин' : '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="muted">Тапсырыстар жоқ</div>';
+    }
+
+    // --- НАҚТЫ УАҚЫТТАҒЫ SOCKET.IO ЖАҢАРТУЛАР ---
+    socket.on('order:created', () => {
+      if (staffToken) loadStaffOrders();
+      if (document.getElementById('track-phone').value.trim()) loadMyOrders();
+    });
+
+    socket.on('order:updated', () => {
+      if (staffToken) loadStaffOrders();
+      if (document.getElementById('track-phone').value.trim()) loadMyOrders();
+    });
+
+    socket.on('order:ready_for_waiter', order => {
+      if (staffUser && (staffUser.role === 'waiter' || staffUser.role === 'admin')) {
+        toast(`🔔 Үстел ${order.table_number ? '№' + order.table_number : '#' + order.id} тапсырысы ДАЙЫН!`);
+      }
+    });
+
+    socket.on('menu:updated', () => {
+      loadMenu();
+    });
+
+    // --- ІСКЕ ҚОСУ ---
+    (async function boot() {
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('res-date').value = today;
+      applyRoleNav();
+      await loadTablesAndUrl();
+      await loadMenu();
+      renderCart();
+    })();
+  </script>
+</body>
+</html>

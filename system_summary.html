@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Мейрамхана Тапсырыс Жүйесі</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #ea580c;
+      --primary-hover: #c2410c;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .nav-wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.15rem;
+    }
+
+    .brand span.badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: #ffedd5;
+      color: var(--primary);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: 0.15s;
+    }
+
+    .tab-btn:hover { background: var(--surface-alt); }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+
+    .page { display: none; }
+    .page.active { display: block; }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .grid-main { grid-template-columns: 1fr; }
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 6px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .chip.active {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .dish-name { font-weight: 700; font-size: 1.05rem; }
+    .dish-cat { font-size: 0.8rem; color: var(--muted); }
+
+    .status-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .status-ok { background: #dcfce7; color: var(--success); }
+    .status-off { background: #fee2e2; color: var(--danger); }
+
+    .price-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-top: 4px;
+    }
+
+    .price { font-size: 1.15rem; font-weight: 800; color: var(--primary); }
+    .profit { font-size: 0.8rem; color: var(--muted); }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: 0.15s;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      width: 100%;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled {
+      background: #cbd5e1;
+      cursor: not-allowed;
+    }
+
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; border-radius: 8px; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-danger { background: #fee2e2; color: var(--danger); }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+
+    .panel h3 { font-size: 1.05rem; margin-bottom: 12px; }
+
+    .cart-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .qty-box { display: flex; align-items: center; gap: 6px; }
+    .qty-box button {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .total-line {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 1.05rem;
+      margin: 14px 0;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+      background: var(--surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      background: var(--surface);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    th, td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th { background: var(--surface-alt); font-weight: 700; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .stat-card .k { font-size: 0.82rem; color: var(--muted); }
+    .stat-card .v { font-size: 1.4rem; font-weight: 800; margin-top: 4px; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--text);
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.2s;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-wrap">
+      <div class="brand">
+        <span>🍽️ Мейрамхана Жүйесі</span>
+        <span class="badge">Restaurant Order System</span>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('order', this)">Тапсырыс беру</button>
+        <button class="tab-btn" onclick="switchTab('admin', this)">Мәзір &amp; Тапсырыстар</button>
+        <button class="tab-btn" onclick="switchTab('analytics', this)">Талдау &amp; Тест</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 1-БЕТ: ТАПСЫРЫС БЕРУ -->
+    <section id="page-order" class="page active">
+      <div class="grid-main">
+        <div>
+          <div class="toolbar" id="category-chips">
+            <button class="chip active" onclick="filterCategory('Барлығы', this)">Барлығы</button>
+            <button class="chip" onclick="filterCategory('Ыстық тағам', this)">Ыстық тағам</button>
+            <button class="chip" onclick="filterCategory('Сусын', this)">Сусын</button>
+            <button class="chip" onclick="filterCategory('Десерт', this)">Десерт</button>
+          </div>
+          <div class="menu-grid" id="menu-grid"></div>
+        </div>
+
+        <aside class="panel">
+          <h3>🛒 Тапсырыс себеті</h3>
+          <div id="cart-items"><p style="color:var(--muted); font-size:0.9rem;">Себет бос</p></div>
+
+          <div class="total-line">
+            <span>Жиыны:</span>
+            <span id="cart-total">0 ₸</span>
+          </div>
+
+          <label style="font-size:0.82rem; color:var(--muted);">Үстел нөмірі немесе аты</label>
+          <input type="text" id="customer-name" placeholder="Мысалы: Үстел №4 / Ақнұр" />
+
+          <label style="font-size:0.82rem; color:var(--muted);">Төлем түрі</label>
+          <select id="payment-type">
+            <option value="Kaspi QR">Kaspi QR</option>
+            <option value="Карта">Банк картасы</option>
+            <option value="Қолма-қол">Қолма-қол ақша</option>
+          </select>
+
+          <button class="btn btn-primary" onclick="placeOrder()">Тапсырысты рәсімдеу</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 2-БЕТ: МӘЗІРДІ БАСҚАРУ ЖӘНЕ ТАПСЫРЫСТАР -->
+    <section id="page-admin" class="page">
+      <div class="grid-main">
+        <div>
+          <h3 style="margin-bottom:12px;">📋 Мәзір тізімі (баға, өзіндік құн, таза пайда)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Тағам</th>
+                <th>Санат</th>
+                <th>Бағасы</th>
+                <th>Өзіндік құн</th>
+                <th>Пайда</th>
+                <th>Статус</th>
+                <th>Әрекет</th>
+              </tr>
+            </thead>
+            <tbody id="admin-menu-tbody"></tbody>
+          </table>
+
+          <h3 style="margin:24px 0 12px;">🧾 Рәсімделген тапсырыстар</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>№</th>
+                <th>Клиент / Үстел</th>
+                <th>Құрамы</th>
+                <th>Сомасы</th>
+                <th>Төлем</th>
+                <th>Уақыты</th>
+              </tr>
+            </thead>
+            <tbody id="orders-tbody"></tbody>
+          </table>
+        </div>
+
+        <aside class="panel">
+          <h3>➕ Жаңа тағам қосу</h3>
+          <label style="font-size:0.82rem; color:var(--muted);">Тағам атауы</label>
+          <input type="text" id="new-name" placeholder="Мысалы: Лағман" />
+
+          <label style="font-size:0.82rem; color:var(--muted);">Санат</label>
+          <select id="new-cat">
+            <option value="Ыстық тағам">Ыстық тағам</option>
+            <option value="Сусын">Сусын</option>
+            <option value="Десерт">Десерт</option>
+          </select>
+
+          <label style="font-size:0.82rem; color:var(--muted);">Сату бағасы (₸)</label>
+          <input type="number" id="new-price" placeholder="2200" min="1" />
+
+          <label style="font-size:0.82rem; color:var(--muted);">Өзіндік құны (₸)</label>
+          <input type="number" id="new-cost" placeholder="900" min="0" />
+
+          <button class="btn btn-primary" onclick="addDish()">Мәзірге қосу</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 3-БЕТ: ЖҮЙЕ ТАЛДАУЫ ЖӘНЕ ТЕСТІЛЕУ -->
+    <section id="page-analytics" class="page">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="k">Автоматты тесттер (pytest)</div>
+          <div class="v" style="color:var(--success);">7 / 7 (100%)</div>
+        </div>
+        <div class="stat-card">
+          <div class="k">Орташа API жауап уақыты</div>
+          <div class="v">0.0025 сек</div>
+        </div>
+        <div class="stat-card">
+          <div class="k">Жалпы түскен табыс (сеанс)</div>
+          <div class="v" id="total-revenue">0 ₸</div>
+        </div>
+        <div class="stat-card">
+          <div class="k">Таза пайда (сеанс)</div>
+          <div class="v" id="total-profit" style="color:var(--success);">0 ₸</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:20px;">
+        <h3>📊 Жоба модульдерінің қысқаша сипаттамасы</h3>
+        <p style="color:var(--muted); font-size:0.92rem; margin-bottom:10px;">
+          Жүйе <code>database.sql</code> / <code>restaurant.db</code> дерекқоры, <code>server.js</code> және <code>lab14_testing/app.py</code> бэкенд логикасы,
+          <code>dish_forecast.py</code> сұраныс болжамы, <code>lab13_rag.py</code> модулі және <code>test_app.py</code> / <code>evaluate_quality.py</code> тестілеу құралдарынан тұрады.
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'ros_dishes_v1';
+    const ORDERS_KEY = 'ros_orders_v1';
+
+    const defaultDishes = [
+      { id: 1, name: 'Плов / Палау', category: 'Ыстық тағам', price: 2400, cost: 1000, available: true },
+      { id: 2, name: 'Борщ', category: 'Ыстық тағам', price: 1800, cost: 700, available: true },
+      { id: 3, name: 'Лимонад', category: 'Сусын', price: 900, cost: 300, available: true },
+      { id: 4, name: 'Чизкейк', category: 'Десерт', price: 1600, cost: 650, available: false }
+    ];
+
+    let dishes = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultDishes;
+    let orders = JSON.parse(localStorage.getItem(ORDERS_KEY)) || [];
+    let cart = [];
+    let currentCategory = 'Барлығы';
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(dishes));
+      localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('page-' + tab).classList.add('active');
+      btn.classList.add('active');
+      renderAll();
+    }
+
+    function filterCategory(cat, btn) {
+      currentCategory = cat;
+      document.querySelectorAll('#category-chips .chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      renderMenu();
+    }
+
+    function renderMenu() {
+      const grid = document.getElementById('menu-grid');
+      const filtered = currentCategory === 'Барлығы'
+        ? dishes
+        : dishes.filter(d => d.category === currentCategory);
+
+      grid.innerHTML = filtered.map(d => {
+        const profit = d.price - d.cost;
+        return `
+          <div class="card">
+            <div>
+              <div class="card-top">
+                <div>
+                  <div class="dish-name">${d.name}</div>
+                  <div class="dish-cat">${d.category}</div>
+                </div>
+                <span class="status-pill ${d.available ? 'status-ok' : 'status-off'}">
+                  ${d.available ? 'Қолжетімді' : 'Қолжетімсіз'}
+                </span>
+              </div>
+              <div class="price-row">
+                <span class="price">${d.price.toLocaleString()} ₸</span>
+                <span class="profit">Пайда: +${profit.toLocaleString()} ₸</span>
+              </div>
+            </div>
+            <button class="btn btn-primary" ${!d.available ? 'disabled' : ''} onclick="addToCart(${d.id})">
+              ${d.available ? 'Себетке қосу' : 'Уақытша жоқ'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToCart(id) {
+      const dish = dishes.find(d => d.id === id);
+      if (!dish || !dish.available) return;
+      const existing = cart.find(item => item.id === id);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({ id: dish.id, name: dish.name, price: dish.price, cost: dish.cost, qty: 1 });
+      }
+      renderCart();
+      showToast(`${dish.name} себетке қосылды`);
+    }
+
+    function changeQty(id, delta) {
+      const item = cart.find(i => i.id === id);
+      if (!item) return;
+      item.qty += delta;
+      if (item.qty <= 0) {
+        cart = cart.filter(i => i.id !== id);
+      }
+      renderCart();
+    }
+
+    function renderCart() {
+      const wrap = document.getElementById('cart-items');
+      const totalEl = document.getElementById('cart-total');
+
+      if (cart.length === 0) {
+        wrap.innerHTML = `<p style="color:var(--muted); font-size:0.9rem;">Себет бос</p>`;
+        totalEl.textContent = '0 ₸';
+        return;
+      }
+
+      const total = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
+      wrap.innerHTML = cart.map(i => `
+        <div class="cart-item">
+          <div>
+            <div style="font-weight:600;">${i.name}</div>
+            <div style="font-size:0.8rem; color:var(--muted);">${(i.price * i.qty).toLocaleString()} ₸</div>
+          </div>
+          <div class="qty-box">
+            <button onclick="changeQty(${i.id}, -1)">-</button>
+            <span>${i.qty}</span>
+            <button onclick="changeQty(${i.id}, 1)">+</button>
+          </div>
+        </div>
+      `).join('');
+
+      totalEl.textContent = `${total.toLocaleString()} ₸`;
+    }
+
+    function placeOrder() {
+      if (cart.length === 0) {
+        showToast('Алдымен тағам таңдаңыз');
+        return;
+      }
+      const customer = document.getElementById('customer-name').value.trim() || 'Қонақ';
+      const payment = document.getElementById('payment-type').value;
+      const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const profit = cart.reduce((s, i) => s + (i.price - i.cost) * i.qty, 0);
+
+      const newOrder = {
+        id: orders.length + 1,
+        customer,
+        itemsText: cart.map(i => `${i.name} ×${i.qty}`).join(', '),
+        total,
+        profit,
+        payment,
+        time: new Date().toLocaleTimeString('kk-KZ', { hour: '2-digit', minute: '2-digit' })
+      };
+
+      orders.unshift(newOrder);
+      cart = [];
+      document.getElementById('customer-name').value = '';
+      saveState();
+      renderCart();
+      renderOrders();
+      renderStats();
+      showToast(`№${newOrder.id} тапсырыс рәсімделді!`);
+    }
+
+    function addDish() {
+      const name = document.getElementById('new-name').value.trim();
+      const category = document.getElementById('new-cat').value;
+      const price = Number(document.getElementById('new-price').value);
+      const cost = Number(document.getElementById('new-cost').value);
+
+      if (!name || price <= 0 || cost < 0 || price < cost) {
+        showToast('Атауын, бағасын және өзіндік құнын дұрыс енгізіңіз');
+        return;
+      }
+
+      const nextId = dishes.length ? Math.max(...dishes.map(d => d.id)) + 1 : 1;
+      dishes.push({ id: nextId, name, category, price, cost, available: true });
+
+      document.getElementById('new-name').value = '';
+      document.getElementById('new-price').value = '';
+      document.getElementById('new-cost').value = '';
+
+      saveState();
+      renderAll();
+      showToast(`"${name}" мәзірге қосылды`);
+    }
+
+    function toggleAvailability(id) {
+      const dish = dishes.find(d => d.id === id);
+      if (!dish) return;
+      dish.available = !dish.available;
+      saveState();
+      renderAll();
+    }
+
+    function deleteDish(id) {
+      dishes = dishes.filter(d => d.id !== id);
+      cart = cart.filter(i => i.id !== id);
+      saveState();
+      renderCart();
+      renderAll();
+      showToast('Тағам өшірілді');
+    }
+
+    function renderAdminMenu() {
+      const tbody = document.getElementById('admin-menu-tbody');
+      tbody.innerHTML = dishes.map(d => {
+        const profit = d.price - d.cost;
+        return `
+          <tr>
+            <td><strong>${d.name}</strong></td>
+            <td>${d.category}</td>
+            <td>${d.price.toLocaleString()} ₸</td>
+            <td>${d.cost.toLocaleString()} ₸</td>
+            <td style="color:var(--success); font-weight:700;">+${profit.toLocaleString()} ₸</td>
+            <td>
+              <span class="status-pill ${d.available ? 'status-ok' : 'status-off'}">
+                ${d.available ? 'Қолжетімді' : 'Қолжетімсіз'}
+              </span>
+            </td>
+            <td style="display:flex; gap:6px;">
+              <button class="btn btn-sm btn-outline" onclick="toggleAvailability(${d.id})">Статус</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteDish(${d.id})">Өшіру</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderOrders() {
+      const tbody = document.getElementById('orders-tbody');
+      if (orders.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">Әзірге тапсырыс жоқ</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = orders.map(o => `
+        <tr>
+          <td>#${o.id}</td>
+          <td>${o.customer}</td>
+          <td>${o.itemsText}</td>
+          <td><strong>${o.total.toLocaleString()} ₸</strong></td>
+          <td>${o.payment}</td>
+          <td>${o.time}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderStats() {
+      const rev = orders.reduce((s, o) => s + o.total, 0);
+      const prof = orders.reduce((s, o) => s + o.profit, 0);
+      document.getElementById('total-revenue').textContent = `${rev.toLocaleString()} ₸`;
+      document.getElementById('total-profit').textContent = `${prof.toLocaleString()} ₸`;
+    }
+
+    function renderAll() {
+      renderMenu();
+      renderAdminMenu();
+      renderOrders();
+      renderStats();
+    }
+
+    renderAll();
+    renderCart();
+  </script>
+</body>
+</html>

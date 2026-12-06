@@ -2,12 +2,10 @@
   "name": "restaurant-order-system",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
+  "main": "app_server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node app_server.js"
   },
   "repository": {
     "type": "git",
@@ -17,12 +15,10 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/zhumakhanaknur/restaurant-order-system/issues"
-  },
-  "homepage": "https://github.com/zhumakhanaknur/restaurant-order-system#readme",
   "dependencies": {
     "express": "^5.3.0",
+    "socket.io": "^4.8.4",
     "sqlite3": "^6.0.1"
-  }
+  },
+  "devDependencies": {}
 }
