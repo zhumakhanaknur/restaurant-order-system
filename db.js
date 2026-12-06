@@ -128,87 +128,149 @@ function createPostgresAdapter(connectionString) {
   });
 
   async function initPostgresSchema() {
-    try {
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS dishes (
-          id SERIAL PRIMARY KEY,
-          name TEXT NOT NULL,
-          price REAL NOT NULL,
-          category TEXT,
-          image_url TEXT
-        )
-      `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        username TEXT UNIQUE,
+        name TEXT,
+        phone TEXT,
+        email TEXT,
+        password_hash TEXT,
+        role TEXT DEFAULT 'client',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
 
-      await pool.query(`ALTER TABLE dishes ADD COLUMN IF NOT EXISTS image_url TEXT`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS tables (
+        id SERIAL PRIMARY KEY,
+        table_number TEXT,
+        qr_code TEXT,
+        seats INTEGER DEFAULT 4,
+        status TEXT DEFAULT 'available',
+        reserved_by TEXT,
+        reserved_phone TEXT,
+        reserved_time TEXT
+      )
+    `);
 
-      for (const dish of SEED_DISHES) {
-        await pool.query(
-          `INSERT INTO dishes (id, name, price, category, image_url)
-           VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (id) DO NOTHING`,
-          [dish.id, dish.name, dish.price, dish.category, dish.image_url]
-        );
-      }
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS menu_items (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT,
+        price REAL NOT NULL,
+        category TEXT,
+        prep_time INTEGER DEFAULT 15,
+        available INTEGER DEFAULT 1,
+        image_url TEXT
+      )
+    `);
 
-      await pool.query(`
-        SELECT setval(
-          pg_get_serial_sequence('dishes', 'id'),
-          COALESCE((SELECT MAX(id) FROM dishes), 1),
-          true
-        )
-      `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS dishes (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        price REAL NOT NULL,
+        category TEXT,
+        image_url TEXT
+      )
+    `);
 
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS orders (
-          id SERIAL PRIMARY KEY,
-          user_id INTEGER NOT NULL,
-          total_price REAL NOT NULL,
-          status TEXT DEFAULT 'Pending'
-        )
-      `);
+    await pool.query(`ALTER TABLE dishes ADD COLUMN IF NOT EXISTS image_url TEXT`);
 
-      console.log('PostgreSQL деректер қорына сәтті қосылды және кестелер дайындалды.');
-    } catch (err) {
-      console.error('PostgreSQL кестелерін баптау қатесі:', err.message);
+    for (const dish of SEED_DISHES) {
+      await pool.query(
+        `INSERT INTO dishes (id, name, price, category, image_url)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO NOTHING`,
+        [dish.id, dish.name, dish.price, dish.category, dish.image_url]
+      );
     }
+
+    await pool.query(`
+      SELECT setval(
+        pg_get_serial_sequence('dishes', 'id'),
+        COALESCE((SELECT MAX(id) FROM dishes), 1),
+        true
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS orders (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER,
+        table_id INTEGER,
+        customer_name TEXT,
+        customer_phone TEXT,
+        items_json TEXT,
+        total_price REAL NOT NULL,
+        status TEXT DEFAULT 'Pending',
+        payment_status TEXT DEFAULT 'unpaid',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    console.log('PostgreSQL деректер қорына сәтті қосылды және кестелер дайындалды.');
   }
 
-  initPostgresSchema();
+  const readyPromise = initPostgresSchema().catch((err) => {
+    console.error('PostgreSQL кестелерін баптау қатесі:', err.message);
+    throw err;
+  });
 
   return {
     driver: 'postgres',
-    all(sql, params = [], callback) {
-      const pgSql = convertPlaceholders(sql);
-      pool.query(pgSql, params)
-        .then((res) => callback && callback(null, res.rows))
-        .catch((err) => callback && callback(err, []));
-    },
-    get(sql, params = [], callback) {
-      const pgSql = convertPlaceholders(sql);
-      pool.query(pgSql, params)
-        .then((res) => callback && callback(null, res.rows[0] || null))
-        .catch((err) => callback && callback(err, null));
-    },
-    run(sql, params = [], callback) {
-      let pgSql = convertPlaceholders(sql);
-      const isInsertIntoDishes = /^\s*INSERT\s+INTO\s+dishes\b/i.test(pgSql);
-      const isInsertIntoOrders = /^\s*INSERT\s+INTO\s+orders\b/i.test(pgSql);
-
-      if ((isInsertIntoDishes || isInsertIntoOrders) && !/\bRETURNING\b/i.test(pgSql)) {
-        pgSql = `${pgSql} RETURNING id`;
+    async all(sql, params = [], callback) {
+      try {
+        await readyPromise;
+        const pgSql = convertPlaceholders(sql);
+        const res = await pool.query(pgSql, params);
+        if (callback) callback(null, res.rows);
+      } catch (err) {
+        if (callback) callback(err, []);
       }
+    },
+    async get(sql, params = [], callback) {
+      try {
+        await readyPromise;
+        const pgSql = convertPlaceholders(sql);
+        const res = await pool.query(pgSql, params);
+        if (callback) callback(null, res.rows[0] || null);
+      } catch (err) {
+        if (callback) callback(err, null);
+      }
+    },
+    async run(sql, params = [], callback) {
+      try {
+        await readyPromise;
+        let pgSql = convertPlaceholders(sql);
+        const isInsertIntoDishes = /^\s*INSERT\s+INTO\s+dishes\b/i.test(pgSql);
+        const isInsertIntoOrders = /^\s*INSERT\s+INTO\s+orders\b/i.test(pgSql);
+        const isInsertIntoUsers = /^\s*INSERT\s+INTO\s+users\b/i.test(pgSql);
+        const isInsertIntoTables = /^\s*INSERT\s+INTO\s+tables\b/i.test(pgSql);
+        const isInsertIntoMenuItems = /^\s*INSERT\s+INTO\s+menu_items\b/i.test(pgSql);
 
-      pool.query(pgSql, params)
-        .then((res) => {
-          const context = {
-            lastID: res.rows && res.rows[0] ? res.rows[0].id : undefined,
-            changes: res.rowCount || 0
-          };
-          if (callback) callback.call(context, null);
-        })
-        .catch((err) => {
-          if (callback) callback.call({ lastID: undefined, changes: 0 }, err);
-        });
+        if (
+          (isInsertIntoDishes ||
+            isInsertIntoOrders ||
+            isInsertIntoUsers ||
+            isInsertIntoTables ||
+            isInsertIntoMenuItems) &&
+          !/\bRETURNING\b/i.test(pgSql)
+        ) {
+          pgSql = `${pgSql} RETURNING id`;
+        }
+
+        const res = await pool.query(pgSql, params);
+        const context = {
+          lastID: res.rows && res.rows[0] ? res.rows[0].id : undefined,
+          changes: res.rowCount || 0
+        };
+        if (callback) callback.call(context, null);
+      } catch (err) {
+        if (callback) callback.call({ lastID: undefined, changes: 0 }, err);
+      }
     }
   };
 }
