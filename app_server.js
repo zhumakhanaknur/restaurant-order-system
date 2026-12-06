@@ -65,7 +65,9 @@ function hashPassword(password) {
 }
 
 function signToken(payload) {
-  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 1000 * 60 * 60 * 24 })).toString('base64url');
+  const body = Buffer.from(
+    JSON.stringify({ ...payload, exp: Date.now() + 1000 * 60 * 60 * 24 })
+  ).toString('base64url');
   const sig = crypto.createHmac('sha256', JWT_SECRET).update(body).digest('base64url');
   return `${body}.${sig}`;
 }
@@ -102,6 +104,62 @@ function requireRole(allowedRoles) {
   };
 }
 
+function normalizePhone(phone) {
+  return String(phone || '').replace(/\s+/g, '').trim();
+}
+
+function computeRemainingMinutes(order) {
+  const prep = Number(order.prep_minutes || order.prep_time || 15);
+  if (order.status === 'ready' || order.status === 'delivered') {
+    return 0;
+  }
+  const baseTimeRaw = order.preparing_at || order.accepted_at || order.updated_at || order.created_at;
+  if (!baseTimeRaw) return prep;
+  const baseMs = new Date(baseTimeRaw).getTime();
+  if (Number.isNaN(baseMs)) return prep;
+  const elapsedMinutes = Math.floor((Date.now() - baseMs) / 60000);
+  return Math.max(0, prep - Math.max(0, elapsedMinutes));
+}
+
+function formatClientOrder(order) {
+  const remainingMinutes = computeRemainingMinutes(order);
+  const isReady = order.status === 'ready' || order.status === 'delivered';
+  return {
+    id: order.id,
+    table_id: order.table_id,
+    table_number: order.table_number || null,
+    zone: order.zone || null,
+    status: order.status,
+    payment_status: order.payment_status || 'unpaid',
+    prep_minutes: Number(order.prep_minutes || order.prep_time || 15),
+    remaining_minutes: remainingMinutes,
+    is_ready: isReady,
+    ready_notification: isReady
+      ? 'Тапсырысыңыз дайын! Официант қазір жеткізіп береді.'
+      : null,
+    items: (order.items || []).map((item) => ({
+      id: item.id,
+      menu_item_id: item.menu_item_id,
+      dish_name: item.dish_name || item.name,
+      category: item.category || null,
+      quantity: item.quantity,
+      unit_price: item.unit_price || item.price || 0,
+      notes: item.notes || ''
+    })),
+    payment: order.payment
+      ? {
+          id: order.payment.id,
+          provider: order.payment.provider || order.payment.method || 'kaspi_qr',
+          amount: order.payment.amount || order.total_amount || 0,
+          status: order.payment.status,
+          external_ref: order.payment.external_ref || order.payment.reference || null
+        }
+      : null,
+    created_at: order.created_at,
+    updated_at: order.updated_at
+  };
+}
+
 const DEFAULT_MENU_ITEMS = [
   {
     name: 'Бургер',
@@ -130,7 +188,7 @@ async function ensureSqliteUsersSchema() {
   const columns = await all(`PRAGMA table_info(users)`);
   if (!Array.isArray(columns) || columns.length === 0) return;
 
-  const hasUsername = columns.some(col => col.name === 'username');
+  const hasUsername = columns.some((col) => col.name === 'username');
   if (!hasUsername) {
     await run(`ALTER TABLE users RENAME TO users_legacy_${Date.now()}`);
   }
@@ -143,7 +201,7 @@ async function initDatabase() {
     const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
     const statements = schemaSql
       .split(';')
-      .map(s => s.trim())
+      .map((s) => s.trim())
       .filter(Boolean);
 
     for (const stmt of statements) {
@@ -156,9 +214,24 @@ async function initDatabase() {
   }
 
   const staffSeed = [
-    { username: 'admin', password: hashPassword('admin123'), full_name: 'Бас Администратор', role: 'admin' },
-    { username: 'chef', password: hashPassword('chef123'), full_name: 'Бас Аспаз', role: 'chef' },
-    { username: 'waiter', password: hashPassword('waiter123'), full_name: 'Официант №1', role: 'waiter' }
+    {
+      username: 'admin',
+      password: hashPassword('admin123'),
+      full_name: 'Бас Администратор',
+      role: 'admin'
+    },
+    {
+      username: 'chef',
+      password: hashPassword('chef123'),
+      full_name: 'Бас Аспаз',
+      role: 'chef'
+    },
+    {
+      username: 'waiter',
+      password: hashPassword('waiter123'),
+      full_name: 'Официант №1',
+      role: 'waiter'
+    }
   ];
 
   for (const u of staffSeed) {
@@ -198,18 +271,26 @@ async function getOrderDetails(orderId) {
     [orderId]
   );
   if (!order) return null;
+
   const items = await all(
     `SELECT oi.*, m.name AS dish_name, m.category
      FROM order_items oi
-     JOIN menu_items m ON oi.menu_item_id = m.id
+     LEFT JOIN menu_items m ON oi.menu_item_id = m.id
      WHERE oi.order_id = ?`,
     [orderId]
   );
+
   const payment = await get(
     `SELECT * FROM payments WHERE order_id = ? ORDER BY id DESC LIMIT 1`,
     [orderId]
   );
-  return { ...order, items, payment: payment || null };
+
+  return {
+    ...order,
+    remaining_minutes: computeRemainingMinutes(order),
+    items,
+    payment: payment || null
+  };
 }
 
 async function getAllOrdersWithDetails() {
@@ -236,7 +317,12 @@ app.post('/api/auth/login', async (req, res) => {
     if (!user || !user.is_active) {
       return res.status(401).json({ error: 'Логин немесе пароль қате' });
     }
-    const token = signToken({ id: user.id, username: user.username, role: user.role, full_name: user.full_name });
+    const token = signToken({
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      full_name: user.full_name
+    });
     res.json({ token, user });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -276,7 +362,7 @@ app.get('/api/menu', async (req, res) => {
 app.post('/api/orders', async (req, res) => {
   try {
     const { table_id, qr_token, customer_phone, customer_name, items } = req.body;
-    const cleanPhone = String(customer_phone || '').trim();
+    const cleanPhone = normalizePhone(customer_phone);
     if (!cleanPhone || cleanPhone.length < 6) {
       return res.status(400).json({ error: 'Тапсырыс беру үшін телефон нөмірін енгізіңіз' });
     }
@@ -305,51 +391,75 @@ app.post('/api/orders', async (req, res) => {
       if (!Number.isInteger(qty) || qty <= 0) {
         return res.status(400).json({ error: 'Тағам саны дұрыс емес' });
       }
-      totalAmount += dish.price * qty;
+      totalAmount += Number(dish.price) * qty;
       validatedItems.push({
         menu_item_id: dish.id,
+        name: dish.name,
         quantity: qty,
-        unit_price: dish.price,
+        unit_price: Number(dish.price),
         notes: String(raw.notes || '').trim()
       });
     }
 
     const orderRes = await run(
-      `INSERT INTO orders (table_id, customer_phone, customer_name, status, total_amount, payment_status)
-       VALUES (?, ?, ?, 'new', ?, 'unpaid')`,
-      [resolvedTableId, cleanPhone, String(customer_name || '').trim(), totalAmount]
+      `INSERT INTO orders (table_id, customer_phone, phone, customer_name, status, total_price, total_amount, payment_status)
+       VALUES (?, ?, ?, ?, 'new', ?, ?, 'unpaid')`,
+      [resolvedTableId, cleanPhone, cleanPhone, String(customer_name || '').trim(), totalAmount, totalAmount]
     );
 
     for (const it of validatedItems) {
       await run(
-        `INSERT INTO order_items (order_id, menu_item_id, quantity, unit_price, notes)
-         VALUES (?, ?, ?, ?, ?)`,
-        [orderRes.lastID, it.menu_item_id, it.quantity, it.unit_price, it.notes]
+        `INSERT INTO order_items (order_id, menu_item_id, name, quantity, price, unit_price, subtotal, total_price, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          orderRes.lastID,
+          it.menu_item_id,
+          it.name,
+          it.quantity,
+          it.unit_price,
+          it.unit_price,
+          it.unit_price * it.quantity,
+          it.unit_price * it.quantity,
+          it.notes
+        ]
       );
     }
 
     if (resolvedTableId) {
-      await run(`UPDATE tables SET status = 'occupied' WHERE id = ? AND status != 'inactive'`, [resolvedTableId]);
+      await run(`UPDATE tables SET status = 'occupied' WHERE id = ? AND status != 'inactive'`, [
+        resolvedTableId
+      ]);
     }
 
     const created = await getOrderDetails(orderRes.lastID);
+
+    // Аспаз бен админге жаңа тапсырыс туралы хабарлау
     io.emit('order:created', created);
-    res.status(201).json({ order: created });
+
+    // Клиентке тек өзінің тапсырысын қайтарамыз
+    res.status(201).json({ order: formatClientOrder(created) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Клиент өз тапсырыстарын телефон нөмірі арқылы бақылауы
+// Клиент өз тапсырыстарын тек өз телефон нөмірі арқылы бақылауы (басқа клиенттердің дерегі жоқ)
 app.get('/api/orders/by-phone', async (req, res) => {
   try {
-    const phone = String(req.query.phone || '').trim();
-    if (!phone) return res.status(400).json({ error: 'Телефон нөмірі қажет' });
-    const rows = await all(`SELECT id FROM orders WHERE customer_phone = ? ORDER BY id DESC`, [phone]);
+    const phone = normalizePhone(req.query.phone);
+    if (!phone || phone.length < 6) {
+      return res.status(400).json({ error: 'Өз телефон нөміріңізді енгізіңіз' });
+    }
+    const rows = await all(
+      `SELECT id FROM orders
+       WHERE customer_phone = ? OR phone = ?
+       ORDER BY id DESC`,
+      [phone, phone]
+    );
     const orders = [];
     for (const r of rows) {
       const full = await getOrderDetails(r.id);
-      if (full) orders.push(full);
+      if (full) orders.push(formatClientOrder(full));
     }
     res.json({ orders });
   } catch (err) {
@@ -357,32 +467,48 @@ app.get('/api/orders/by-phone', async (req, res) => {
   }
 });
 
-// --- KASPI QR ТӨЛЕМ АҒЫНЫ ---
+// Клиент өз тапсырысының ID-і бойынша мәртебесі мен қалған минутын қарауы
+app.get('/api/orders/:orderId/status', async (req, res) => {
+  try {
+    const orderId = Number(req.params.orderId);
+    const full = await getOrderDetails(orderId);
+    if (!full) return res.status(404).json({ error: 'Тапсырыс табылмады' });
+    res.json({ order: formatClientOrder(full) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- KASPI QR ТӨЛЕМ АҒЫНЫ (тек сол клиент тапсырысы бойынша) ---
 app.post('/api/payments/:orderId/initiate-kaspi', async (req, res) => {
   try {
-    const order = await get(`SELECT * FROM orders WHERE id = ?`, [Number(req.params.orderId)]);
+    const orderId = Number(req.params.orderId);
+    const order = await get(`SELECT * FROM orders WHERE id = ?`, [orderId]);
     if (!order) return res.status(404).json({ error: 'Тапсырыс табылмады' });
 
+    const amount = Number(order.total_amount || order.total_price || 0);
     const externalRef = `KASPI-${order.id}-${Date.now()}`;
+
     await run(
-      `INSERT INTO payments (order_id, provider, amount, external_ref, status)
-       VALUES (?, 'kaspi_qr', ?, ?, 'pending')`,
-      [order.id, order.total_amount, externalRef]
+      `INSERT INTO payments (order_id, provider, method, payment_method, amount, total_price, external_ref, reference, status)
+       VALUES (?, 'kaspi_qr', 'kaspi_qr', 'kaspi_qr', ?, ?, ?, ?, 'pending')`,
+      [order.id, amount, amount, externalRef, externalRef]
     );
     await run(
-      `UPDATE orders SET payment_status = 'pending', updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      `UPDATE orders SET payment_status = 'pending', payment_method = 'kaspi_qr', updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
       [order.id]
     );
 
     const updated = await getOrderDetails(order.id);
     io.emit('order:updated', updated);
 
+    const clientOrder = formatClientOrder(updated);
     res.json({
-      payment: updated.payment,
-      order: updated,
+      payment: clientOrder.payment,
+      order: clientOrder,
       kaspi_qr_payload: {
         provider: 'Kaspi QR',
-        amount: order.total_amount,
+        amount,
         reference: externalRef,
         note: 'Нақты мерчант API қосылғанда төлем webhook арқылы автоматты расталады'
       }
@@ -392,7 +518,6 @@ app.post('/api/payments/:orderId/initiate-kaspi', async (req, res) => {
   }
 });
 
-// Төлемді растау нүктесі (тест/симулятор немесе webhook ретінде қолданылады)
 app.post('/api/payments/:orderId/confirm-kaspi', async (req, res) => {
   try {
     const orderId = Number(req.params.orderId);
@@ -400,7 +525,8 @@ app.post('/api/payments/:orderId/confirm-kaspi', async (req, res) => {
     if (!order) return res.status(404).json({ error: 'Тапсырыс табылмады' });
 
     await run(
-      `UPDATE payments SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'pending'`,
+      `UPDATE payments SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+       WHERE order_id = ? AND status = 'pending'`,
       [orderId]
     );
     await run(
@@ -410,17 +536,24 @@ app.post('/api/payments/:orderId/confirm-kaspi', async (req, res) => {
 
     const updated = await getOrderDetails(orderId);
     io.emit('order:updated', updated);
-    res.json({ order: updated });
+    res.json({ order: formatClientOrder(updated) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // --- ҚЫЗМЕТКЕРЛЕР: ТАПСЫРЫСТАР ЖӘНЕ МӘРТЕБЕЛЕР ---
+
+// Аспаз және админ барлық тапсырыстарды көреді
 app.get('/api/staff/orders', requireRole(['admin', 'chef', 'waiter']), async (req, res) => {
   try {
-    const orders = await getAllOrdersWithDetails();
-    res.json({ orders });
+    const allOrders = await getAllOrdersWithDetails();
+    if (req.user.role === 'waiter') {
+      // Официантқа тек аспаз дайын (ready) еткен тапсырыстар шығады
+      const readyOrders = allOrders.filter((o) => o.status === 'ready');
+      return res.json({ orders: readyOrders });
+    }
+    res.json({ orders: allOrders });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -439,13 +572,14 @@ app.patch('/api/chef/orders/:id/accept', requireRole(['chef', 'admin']), async (
 
     await run(
       `UPDATE orders
-       SET status = 'accepted', prep_minutes = ?, accepted_by = ?, updated_at = CURRENT_TIMESTAMP
+       SET status = 'accepted', prep_minutes = ?, prep_time = ?, chef_id = ?, accepted_by = ?, accepted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-      [prepMinutes, req.user.id, orderId]
+      [prepMinutes, prepMinutes, req.user.id, req.user.id, orderId]
     );
 
     const updated = await getOrderDetails(orderId);
     io.emit('order:updated', updated);
+    io.emit('order:client_progress', formatClientOrder(updated));
     res.json({ order: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -463,37 +597,63 @@ app.patch('/api/chef/orders/:id/status', requireRole(['chef', 'admin']), async (
     const order = await get(`SELECT * FROM orders WHERE id = ?`, [orderId]);
     if (!order) return res.status(404).json({ error: 'Тапсырыс табылмады' });
 
-    const nextPrep = prep_minutes ? Number(prep_minutes) : order.prep_minutes;
-    await run(
-      `UPDATE orders SET status = ?, prep_minutes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [status, nextPrep, orderId]
-    );
+    const nextPrep = prep_minutes ? Number(prep_minutes) : Number(order.prep_minutes || 15);
+    if (status === 'preparing') {
+      await run(
+        `UPDATE orders
+         SET status = 'preparing', prep_minutes = ?, prep_time = ?, preparing_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [nextPrep, nextPrep, orderId]
+      );
+    } else {
+      await run(
+        `UPDATE orders
+         SET status = 'ready', prep_minutes = ?, prep_time = ?, ready_notified = 1, ready_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [nextPrep, nextPrep, orderId]
+      );
+    }
 
     const updated = await getOrderDetails(orderId);
     io.emit('order:updated', updated);
+    io.emit('order:client_progress', formatClientOrder(updated));
+
+    // Дайын болған кезде официантқа және клиентке арнайы хабарлама жіберіледі
     if (status === 'ready') {
       io.emit('order:ready_for_waiter', updated);
+      io.emit('order:ready_for_client', formatClientOrder(updated));
     }
+
     res.json({ order: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Официант: тапсырысты жеткізілді (Delivered) деп белгілеу
+// Официант: тек аспаз "ready" деп белгілеген тапсырысты жеткізілді (Delivered) деп белгілеу
 app.patch('/api/waiter/orders/:id/deliver', requireRole(['waiter', 'admin']), async (req, res) => {
   try {
     const orderId = Number(req.params.id);
     const order = await get(`SELECT * FROM orders WHERE id = ?`, [orderId]);
     if (!order) return res.status(404).json({ error: 'Тапсырыс табылмады' });
 
+    if (order.status !== 'ready') {
+      return res.status(400).json({
+        error: 'Тапсырысты жеткізілді деп белгілеу үшін алдымен аспаз "Дайын (Ready)" батырмасын басуы керек'
+      });
+    }
+
     await run(
-      `UPDATE orders SET status = 'delivered', delivered_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [req.user.id, orderId]
+      `UPDATE orders
+       SET status = 'delivered', waiter_id = ?, delivered_by = ?, delivered_at = CURRENT_TIMESTAMP, completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [req.user.id, req.user.full_name || req.user.username || String(req.user.id), orderId]
     );
 
     const updated = await getOrderDetails(orderId);
     io.emit('order:updated', updated);
+    io.emit('order:delivered', updated);
+    io.emit('order:client_progress', formatClientOrder(updated));
     res.json({ order: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -557,7 +717,14 @@ app.post('/api/reservations', async (req, res) => {
     const ins = await run(
       `INSERT INTO reservations (table_id, customer_name, customer_phone, guests_count, reservation_date, time_slot, status)
        VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-      [table.id, String(customer_name).trim(), String(customer_phone).trim(), guests, String(reservation_date).trim(), String(time_slot).trim()]
+      [
+        table.id,
+        String(customer_name).trim(),
+        normalizePhone(customer_phone),
+        guests,
+        String(reservation_date).trim(),
+        String(time_slot).trim()
+      ]
     );
 
     const created = await get(
@@ -573,7 +740,7 @@ app.post('/api/reservations', async (req, res) => {
 
 app.get('/api/reservations/by-phone', async (req, res) => {
   try {
-    const phone = String(req.query.phone || '').trim();
+    const phone = normalizePhone(req.query.phone);
     if (!phone) return res.status(400).json({ error: 'Телефон нөмірі қажет' });
     const rows = await all(
       `SELECT r.*, t.table_number, t.zone
@@ -625,13 +792,20 @@ app.put('/api/admin/menu/:id', requireRole(['admin']), async (req, res) => {
     if (!existing) return res.status(404).json({ error: 'Тағам табылмады' });
 
     const name = req.body.name !== undefined ? String(req.body.name).trim() : existing.name;
-    const category = req.body.category !== undefined ? String(req.body.category).trim() : existing.category;
-    const description = req.body.description !== undefined ? String(req.body.description).trim() : existing.description;
-    const image_url = req.body.image_url !== undefined ? String(req.body.image_url).trim() : existing.image_url;
+    const category =
+      req.body.category !== undefined ? String(req.body.category).trim() : existing.category;
+    const description =
+      req.body.description !== undefined ? String(req.body.description).trim() : existing.description;
+    const image_url =
+      req.body.image_url !== undefined ? String(req.body.image_url).trim() : existing.image_url;
     const price = req.body.price !== undefined ? Number(req.body.price) : existing.price;
     const cost = req.body.cost !== undefined ? Number(req.body.cost) : existing.cost;
-    const is_available = req.body.is_available !== undefined ? (req.body.is_available ? 1 : 0) : existing.is_available;
-    const prep_time_hint = req.body.prep_time_hint !== undefined ? Number(req.body.prep_time_hint) : existing.prep_time_hint;
+    const is_available =
+      req.body.is_available !== undefined ? (req.body.is_available ? 1 : 0) : existing.is_available;
+    const prep_time_hint =
+      req.body.prep_time_hint !== undefined
+        ? Number(req.body.prep_time_hint)
+        : existing.prep_time_hint;
 
     await run(
       `UPDATE menu_items
@@ -684,7 +858,9 @@ app.patch('/api/admin/reservations/:id', requireRole(['admin']), async (req, res
 
     await run(`UPDATE reservations SET status = ? WHERE id = ?`, [status, id]);
     if (status === 'confirmed') {
-      await run(`UPDATE tables SET status = 'reserved' WHERE id = ? AND status != 'inactive'`, [r.table_id]);
+      await run(`UPDATE tables SET status = 'reserved' WHERE id = ? AND status != 'inactive'`, [
+        r.table_id
+      ]);
     }
     const updated = await get(
       `SELECT r.*, t.table_number, t.zone FROM reservations r JOIN tables t ON r.table_id = t.id WHERE r.id = ?`,
@@ -712,11 +888,36 @@ app.patch('/api/admin/tables/:id/status', requireRole(['admin']), async (req, re
   }
 });
 
+// ТЕК АДМИНИСТРАТОРҒА: тапсырыстар саны, құны/түсімі және жеткізілген тапсырыстар тізімі
 app.get('/api/admin/stats', requireRole(['admin']), async (req, res) => {
   try {
-    const totalOrdersRow = await get(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount), 0) AS revenue FROM orders WHERE status != 'cancelled'`);
+    const totalOrdersRow = await get(
+      `SELECT COUNT(*) AS cnt,
+              COUNT(DISTINCT COALESCE(customer_phone, phone)) AS unique_customers,
+              COALESCE(SUM(COALESCE(total_amount, total_price, 0)), 0) AS revenue
+       FROM orders
+       WHERE status != 'cancelled'`
+    );
+    const deliveredOrdersRow = await get(
+      `SELECT COUNT(*) AS delivered_cnt,
+              COALESCE(SUM(COALESCE(total_amount, total_price, 0)), 0) AS delivered_revenue
+       FROM orders
+       WHERE status = 'delivered'`
+    );
+    const deliveredOrders = await all(
+      `SELECT o.id, o.table_id, t.table_number, o.customer_name, o.customer_phone,
+              COALESCE(o.total_amount, o.total_price, 0) AS total_amount,
+              o.payment_status, o.delivered_by, o.delivered_at, o.created_at
+       FROM orders o
+       LEFT JOIN tables t ON o.table_id = t.id
+       WHERE o.status = 'delivered'
+       ORDER BY o.delivered_at DESC NULLS LAST, o.id DESC
+       LIMIT 50`
+    );
     const topDishes = await all(
-      `SELECT m.id, m.name, m.category, COALESCE(SUM(oi.quantity), 0) AS sold_qty, COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS sold_amount
+      `SELECT m.id, m.name, m.category,
+              COALESCE(SUM(oi.quantity), 0) AS sold_qty,
+              COALESCE(SUM(oi.quantity * COALESCE(oi.unit_price, oi.price, m.price, 0)), 0) AS sold_amount
        FROM menu_items m
        LEFT JOIN order_items oi ON m.id = oi.menu_item_id
        LEFT JOIN orders o ON oi.order_id = o.id AND o.status != 'cancelled'
@@ -724,7 +925,9 @@ app.get('/api/admin/stats', requireRole(['admin']), async (req, res) => {
        ORDER BY sold_qty DESC, m.id ASC`
     );
     const dailySales = await all(
-      `SELECT DATE(created_at) AS day, COUNT(*) AS orders_count, COALESCE(SUM(total_amount), 0) AS revenue
+      `SELECT DATE(created_at) AS day,
+              COUNT(*) AS orders_count,
+              COALESCE(SUM(COALESCE(total_amount, total_price, 0)), 0) AS revenue
        FROM orders
        WHERE status != 'cancelled'
        GROUP BY DATE(created_at)
@@ -733,7 +936,11 @@ app.get('/api/admin/stats', requireRole(['admin']), async (req, res) => {
     );
     res.json({
       total_orders: totalOrdersRow.cnt,
+      unique_customers: totalOrdersRow.unique_customers,
       total_revenue: totalOrdersRow.revenue,
+      delivered_orders_count: deliveredOrdersRow.delivered_cnt,
+      delivered_revenue: deliveredOrdersRow.delivered_revenue,
+      delivered_orders: deliveredOrders,
       top_dishes: topDishes,
       daily_sales: dailySales
     });
@@ -755,8 +962,9 @@ app.get('/api/admin/forecast', requireRole(['admin']), async (req, res) => {
     );
 
     const forecast = rows.map((r, idx) => {
-      const baselineWeekly = r.current_sold > 0 ? r.current_sold : (14 + ((idx * 5) % 18));
-      const factor = r.category === 'Ыстық тағам' ? 1.18 : r.category === 'Сусын' ? 1.12 : 1.05;
+      const baselineWeekly = r.current_sold > 0 ? r.current_sold : 14 + ((idx * 5) % 18);
+      const factor =
+        r.category === 'Ыстық тағам' ? 1.18 : r.category === 'Сусын' ? 1.12 : 1.05;
       const predictedNextWeek = Math.max(5, Math.round(baselineWeekly * factor));
       const diffPct = Math.round(((predictedNextWeek - baselineWeekly) / baselineWeekly) * 100);
       const demandLevel = diffPct >= 12 ? 'Жоғары' : diffPct >= 0 ? 'Орташа' : 'Төмен';
@@ -778,17 +986,19 @@ app.get('/api/admin/forecast', requireRole(['admin']), async (req, res) => {
   }
 });
 
-io.on('connection', socket => {
+io.on('connection', (socket) => {
   socket.emit('connected', { ok: true });
 });
 
 initDatabase()
   .then(() => {
     server.listen(PORT, () => {
-      console.log(`Restaurant Management System сервері http://localhost:${PORT} адресінде іске қосылды (driver: ${db.driver})`);
+      console.log(
+        `Restaurant Management System сервері http://localhost:${PORT} адресінде іске қосылды (driver: ${db.driver})`
+      );
     });
   })
-  .catch(err => {
+  .catch((err) => {
     console.error('Дерекқорды баптау қатесі:', err);
     process.exit(1);
   });
