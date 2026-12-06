@@ -125,7 +125,20 @@ const DEFAULT_MENU_ITEMS = [
   }
 ];
 
+async function ensureSqliteUsersSchema() {
+  if (db.driver !== 'sqlite') return;
+  const columns = await all(`PRAGMA table_info(users)`);
+  if (!Array.isArray(columns) || columns.length === 0) return;
+
+  const hasUsername = columns.some(col => col.name === 'username');
+  if (!hasUsername) {
+    await run(`ALTER TABLE users RENAME TO users_legacy_${Date.now()}`);
+  }
+}
+
 async function initDatabase() {
+  await ensureSqliteUsersSchema();
+
   if (fs.existsSync(SCHEMA_PATH)) {
     const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
     const statements = schemaSql
