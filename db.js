@@ -132,6 +132,7 @@ function createPostgresAdapter(connectionString) {
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
         username TEXT UNIQUE,
+        full_name TEXT,
         name TEXT,
         phone TEXT,
         email TEXT,
@@ -140,12 +141,19 @@ function createPostgresAdapter(connectionString) {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'client'`);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS tables (
         id SERIAL PRIMARY KEY,
         table_number TEXT,
         qr_code TEXT,
+        zone TEXT DEFAULT 'main',
         seats INTEGER DEFAULT 4,
         status TEXT DEFAULT 'available',
         reserved_by TEXT,
@@ -153,6 +161,10 @@ function createPostgresAdapter(connectionString) {
         reserved_time TEXT
       )
     `);
+    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS zone TEXT DEFAULT 'main'`);
+    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS qr_code TEXT`);
+    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS seats INTEGER DEFAULT 4`);
+    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'available'`);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS menu_items (
@@ -160,12 +172,15 @@ function createPostgresAdapter(connectionString) {
         name TEXT NOT NULL,
         description TEXT,
         price REAL NOT NULL,
+        cost REAL DEFAULT 0,
         category TEXT,
         prep_time INTEGER DEFAULT 15,
         available INTEGER DEFAULT 1,
         image_url TEXT
       )
     `);
+    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS cost REAL DEFAULT 0`);
+    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS image_url TEXT`);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS dishes (
