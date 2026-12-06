@@ -131,7 +131,7 @@ function createPostgresAdapter(connectionString) {
     try {
       await pool.query(sql);
     } catch (err) {
-      // Игнорируем некритичные ошибки миграции, если колонка/ограничение уже в нужном состоянии
+      // Игнорируем некритичные ошибки миграции
     }
   }
 
@@ -315,6 +315,19 @@ function createPostgresAdapter(connectionString) {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    for (const colSql of [
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS table_id INTEGER`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS customer_name TEXT`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS customer_phone TEXT`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS phone TEXT`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS guests INTEGER DEFAULT 2`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS reserved_time TEXT`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'confirmed'`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS notes TEXT`,
+      `ALTER TABLE reservations ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+    ]) {
+      await safeQuery(colSql);
+    }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS order_items (
@@ -324,11 +337,31 @@ function createPostgresAdapter(connectionString) {
         dish_id INTEGER,
         name TEXT,
         price REAL DEFAULT 0,
+        unit_price REAL DEFAULT 0,
         quantity INTEGER DEFAULT 1,
+        subtotal REAL DEFAULT 0,
+        total_price REAL DEFAULT 0,
         status TEXT DEFAULT 'Pending',
+        notes TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    for (const colSql of [
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS order_id INTEGER`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS menu_item_id INTEGER`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS dish_id INTEGER`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS name TEXT`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS price REAL DEFAULT 0`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_price REAL DEFAULT 0`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS quantity INTEGER DEFAULT 1`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS subtotal REAL DEFAULT 0`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS total_price REAL DEFAULT 0`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Pending'`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS notes TEXT`,
+      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+    ]) {
+      await safeQuery(colSql);
+    }
 
     console.log('PostgreSQL деректер қорына сәтті қосылды және кестелер дайындалды.');
   }
