@@ -153,6 +153,7 @@ function createPostgresAdapter(connectionString) {
         id SERIAL PRIMARY KEY,
         table_number TEXT,
         qr_code TEXT,
+        qr_token TEXT,
         zone TEXT DEFAULT 'main',
         seats INTEGER DEFAULT 4,
         status TEXT DEFAULT 'available',
@@ -161,8 +162,9 @@ function createPostgresAdapter(connectionString) {
         reserved_time TEXT
       )
     `);
-    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS zone TEXT DEFAULT 'main'`);
     await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS qr_code TEXT`);
+    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS qr_token TEXT`);
+    await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS zone TEXT DEFAULT 'main'`);
     await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS seats INTEGER DEFAULT 4`);
     await pool.query(`ALTER TABLE tables ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'available'`);
 
@@ -176,10 +178,13 @@ function createPostgresAdapter(connectionString) {
         category TEXT,
         prep_time INTEGER DEFAULT 15,
         available INTEGER DEFAULT 1,
+        is_available INTEGER DEFAULT 1,
         image_url TEXT
       )
     `);
     await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS cost REAL DEFAULT 0`);
+    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS available INTEGER DEFAULT 1`);
+    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS is_available INTEGER DEFAULT 1`);
     await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS image_url TEXT`);
 
     await pool.query(`
