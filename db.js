@@ -177,12 +177,15 @@ function createPostgresAdapter(connectionString) {
         cost REAL DEFAULT 0,
         category TEXT,
         prep_time INTEGER DEFAULT 15,
+        prep_time_hint TEXT,
         available INTEGER DEFAULT 1,
         is_available INTEGER DEFAULT 1,
         image_url TEXT
       )
     `);
     await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS cost REAL DEFAULT 0`);
+    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_time INTEGER DEFAULT 15`);
+    await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_time_hint TEXT`);
     await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS available INTEGER DEFAULT 1`);
     await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS is_available INTEGER DEFAULT 1`);
     await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS image_url TEXT`);
