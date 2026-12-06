@@ -26,36 +26,70 @@ function createSqliteAdapter() {
     }
   });
 
-  function initSqliteSchema(instance) {
-    instance.serialize(() => {
-      instance.run(`
-        CREATE TABLE IF NOT EXISTS dishes (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL,
-          price REAL NOT NULL,
-          category TEXT,
-          image_url TEXT
-        )
-      `);
-
-      instance.run(`ALTER TABLE dishes ADD COLUMN image_url TEXT`, () => {});
-
-      const stmt = instance.prepare(
-        `INSERT OR IGNORE INTO dishes (id, name, price, category, image_url) VALUES (?, ?, ?, ?, ?)`
-      );
-      for (const dish of SEED_DISHES) {
-        stmt.run([dish.id, dish.name, dish.price, dish.category, dish.image_url]);
+  function ensureDishesTable(instance, done) {
+    instance.all(`PRAGMA table_info(dishes)`, [], (err, columns) => {
+      if (err || !Array.isArray(columns) || columns.length === 0) {
+        instance.run(
+          `CREATE TABLE IF NOT EXISTS dishes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            price REAL NOT NULL,
+            category TEXT,
+            image_url TEXT
+          )`,
+          done
+        );
+        return;
       }
-      stmt.finalize();
 
-      instance.run(`
-        CREATE TABLE IF NOT EXISTS orders (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          user_id INTEGER NOT NULL,
-          total_price REAL NOT NULL,
-          status TEXT DEFAULT 'Pending'
-        )
-      `);
+      const hasId = columns.some((c) => c.name === 'id');
+      const hasImageUrl = columns.some((c) => c.name === 'image_url');
+
+      if (!hasId) {
+        instance.serialize(() => {
+          instance.run(`ALTER TABLE dishes RENAME TO dishes_legacy_${Date.now()}`);
+          instance.run(
+            `CREATE TABLE dishes (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              price REAL NOT NULL,
+              category TEXT,
+              image_url TEXT
+            )`,
+            done
+          );
+        });
+        return;
+      }
+
+      if (!hasImageUrl) {
+        instance.run(`ALTER TABLE dishes ADD COLUMN image_url TEXT`, () => done && done());
+      } else if (done) {
+        done();
+      }
+    });
+  }
+
+  function initSqliteSchema(instance) {
+    ensureDishesTable(instance, () => {
+      instance.serialize(() => {
+        const stmt = instance.prepare(
+          `INSERT OR IGNORE INTO dishes (id, name, price, category, image_url) VALUES (?, ?, ?, ?, ?)`
+        );
+        for (const dish of SEED_DISHES) {
+          stmt.run([dish.id, dish.name, dish.price, dish.category, dish.image_url]);
+        }
+        stmt.finalize();
+
+        instance.run(`
+          CREATE TABLE IF NOT EXISTS orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            total_price REAL NOT NULL,
+            status TEXT DEFAULT 'Pending'
+          )
+        `);
+      });
     });
   }
 
@@ -70,7 +104,10 @@ function createSqliteAdapter() {
     run(sql, params = [], callback) {
       sqliteDb.run(sql, params, function (err) {
         if (callback) {
-          callback.call({ lastID: this ? this.lastID : undefined, changes: this ? this.changes : 0 }, err);
+          callback.call(
+            { lastID: this ? this.lastID : undefined, changes: this ? this.changes : 0 },
+            err
+          );
         }
       });
     }
