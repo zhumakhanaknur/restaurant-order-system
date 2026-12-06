@@ -511,6 +511,9 @@
       menuItems = data.items || [];
       renderCategories();
       renderCustomerMenu();
+      if (staffUser && staffUser.role === 'admin') {
+        renderAdminMenu();
+      }
     }
 
     function renderCategories() {
@@ -897,7 +900,8 @@
             <strong>${m.name}</strong> <span class="muted">(${Number(m.price).toLocaleString()} ₸)</span>
             <div>${statusBadge(m.is_available ? 'ready' : 'rejected')}</div>
           </div>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-sm" onclick="editDishImage(${m.id}, '${encodeURIComponent(m.image_url || '')}')">Фото</button>
             <button class="btn btn-sm" onclick="toggleDishAvail(${m.id}, ${m.is_available ? 0 : 1})">
               ${m.is_available ? 'Қолжетімсіз ету' : 'Қолжетімді ету'}
             </button>
@@ -905,6 +909,24 @@
           </div>
         </div>
       `).join('');
+    }
+
+    async function editDishImage(id, encodedCurrentUrl) {
+      const currentUrl = decodeURIComponent(encodedCurrentUrl || '');
+      const nextUrl = prompt('Жаңа сурет сілтемесін (URL) енгізіңіз:', currentUrl);
+      if (nextUrl === null) return;
+      const res = await fetch(`/api/admin/menu/${id}`, {
+        method: 'PUT',
+        headers: staffHeaders(),
+        body: JSON.stringify({ image_url: nextUrl.trim() })
+      });
+      if (res.ok) {
+        toast('Тағам фотосы жаңартылды');
+        loadMenu();
+      } else {
+        const data = await res.json();
+        toast(data.error || 'Фотоны жаңарту қатесі');
+      }
     }
 
     async function adminAddDish() {
