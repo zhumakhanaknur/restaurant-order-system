@@ -3,11 +3,10 @@ const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
-const sqlite3 = require('sqlite3').verbose();
 const { Server } = require('socket.io');
+const db = require('./db');
 
 const PORT = process.env.PORT || 3000;
-const DB_PATH = path.join(__dirname, 'restaurant_rms.db');
 const SCHEMA_PATH = path.join(__dirname, 'schema.sql');
 const JWT_SECRET = process.env.APP_SECRET || 'rms-dev-secret-key-2026';
 
@@ -20,20 +19,31 @@ const io = new Server(server, {
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-const db = new sqlite3.Database(DB_PATH);
+function normalizeSql(sql) {
+  if (db.driver !== 'postgres') return sql;
+  let index = 0;
+  let converted = sql.replace(/\?/g, () => `$${++index}`);
+  converted = converted.replace(/\bINSERT\s+OR\s+IGNORE\s+INTO\b/gi, 'INSERT INTO');
+  if (/\bINSERT\s+INTO\b/i.test(converted) && !/\bON\s+CONFLICT\b/i.test(converted)) {
+    converted = `${converted} ON CONFLICT DO NOTHING`;
+  }
+  return converted;
+}
 
 function run(sql, params = []) {
+  const query = normalizeSql(sql);
   return new Promise((resolve, reject) => {
-    db.run(sql, params, function onRun(err) {
+    db.run(query, params, function onRun(err) {
       if (err) reject(err);
-      else resolve({ lastID: this.lastID, changes: this.changes });
+      else resolve({ lastID: this ? this.lastID : undefined, changes: this ? this.changes : 0 });
     });
   });
 }
 
 function get(sql, params = []) {
+  const query = normalizeSql(sql);
   return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
+    db.get(query, params, (err, row) => {
       if (err) reject(err);
       else resolve(row);
     });
@@ -41,10 +51,11 @@ function get(sql, params = []) {
 }
 
 function all(sql, params = []) {
+  const query = normalizeSql(sql);
   return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
+    db.all(query, params, (err, rows) => {
       if (err) reject(err);
-      else resolve(rows);
+      else resolve(rows || []);
     });
   });
 }
@@ -91,11 +102,45 @@ function requireRole(allowedRoles) {
   };
 }
 
+const DEFAULT_MENU_ITEMS = [
+  {
+    name: 'Бургер',
+    category: 'Ыстық тағам',
+    description: 'Шырынды котлет, ірімшік, балғын көкөністер және арнайы соус',
+    image_url: '',
+    price: 2200,
+    cost: 1100,
+    is_available: 1,
+    prep_time_hint: 12
+  },
+  {
+    name: 'Стейк',
+    category: 'Ыстық тағам',
+    description: 'Грильде пісірілген сиыр етінен стейк және тұздық',
+    image_url: '',
+    price: 4500,
+    cost: 2400,
+    is_available: 1,
+    prep_time_hint: 18
+  }
+];
+
 async function initDatabase() {
-  const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
-  await new Promise((resolve, reject) => {
-    db.exec(schemaSql, err => (err ? reject(err) : resolve()));
-  });
+  if (fs.existsSync(SCHEMA_PATH)) {
+    const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
+    const statements = schemaSql
+      .split(';')
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    for (const stmt of statements) {
+      try {
+        await run(stmt);
+      } catch (err) {
+        console.warn('Schema жолын өткізу:', err.message);
+      }
+    }
+  }
 
   const staffSeed = [
     { username: 'admin', password: hashPassword('admin123'), full_name: 'Бас Администратор', role: 'admin' },
@@ -108,6 +153,26 @@ async function initDatabase() {
       `INSERT OR IGNORE INTO users (username, password_hash, full_name, role) VALUES (?, ?, ?, ?)`,
       [u.username, u.password, u.full_name, u.role]
     );
+  }
+
+  for (const item of DEFAULT_MENU_ITEMS) {
+    const existing = await get(`SELECT id FROM menu_items WHERE name = ?`, [item.name]);
+    if (!existing) {
+      await run(
+        `INSERT INTO menu_items (name, category, description, image_url, price, cost, is_available, prep_time_hint)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.name,
+          item.category,
+          item.description,
+          item.image_url,
+          item.price,
+          item.cost,
+          item.is_available,
+          item.prep_time_hint
+        ]
+      );
+    }
   }
 }
 
@@ -464,7 +529,6 @@ app.post('/api/reservations', async (req, res) => {
       return res.status(400).json({ error: `Бұл үстелге ең көбі ${table.seats} қонақ сыяды` });
     }
 
-    // Бір үстелге бір уақытта қайталама брондауды болдырмау
     const conflict = await get(
       `SELECT id FROM reservations
        WHERE table_id = ?
@@ -678,7 +742,6 @@ app.get('/api/admin/forecast', requireRole(['admin']), async (req, res) => {
     );
 
     const forecast = rows.map((r, idx) => {
-      // Нақты сатылым тарихы аз болса базалық апталық профильден есептейді, болса өсім/сұраныс трендімен болжайды
       const baselineWeekly = r.current_sold > 0 ? r.current_sold : (14 + ((idx * 5) % 18));
       const factor = r.category === 'Ыстық тағам' ? 1.18 : r.category === 'Сусын' ? 1.12 : 1.05;
       const predictedNextWeek = Math.max(5, Math.round(baselineWeekly * factor));
@@ -709,7 +772,7 @@ io.on('connection', socket => {
 initDatabase()
   .then(() => {
     server.listen(PORT, () => {
-      console.log(`Restaurant Management System сервері http://localhost:${PORT} адресінде іске қосылды`);
+      console.log(`Restaurant Management System сервері http://localhost:${PORT} адресінде іске қосылды (driver: ${db.driver})`);
     });
   })
   .catch(err => {
