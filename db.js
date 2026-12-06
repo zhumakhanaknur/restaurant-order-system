@@ -230,6 +230,7 @@ function createPostgresAdapter(connectionString) {
         customer_phone TEXT,
         items_json TEXT,
         total_price REAL NOT NULL,
+        total_amount REAL DEFAULT 0,
         status TEXT DEFAULT 'Pending',
         payment_status TEXT DEFAULT 'unpaid',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -241,6 +242,7 @@ function createPostgresAdapter(connectionString) {
     await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_phone TEXT`);
     await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS items_json TEXT`);
     await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_price REAL DEFAULT 0`);
+    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_amount REAL DEFAULT 0`);
     await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Pending'`);
     await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'unpaid'`);
     await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`);
